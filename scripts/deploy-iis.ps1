@@ -55,27 +55,37 @@ function Get-OrAddXmlChild {
 function Set-BgmUploadLimit {
     param([System.Xml.XmlDocument]$Config, [string]$Limit)
 
-    $route = 'api/admin/bgm/tracks'
-    $locations = @($Config.DocumentElement.SelectNodes('location') |
-        Where-Object { $_.GetAttribute('path').TrimEnd('/') -ieq $route })
-    if ($locations.Count -gt 1) {
-        throw 'Duplicate IIS locations for BGM uploads.'
-    }
-    if ($locations.Count -eq 0) {
-        $location = $Config.CreateElement('location')
-        $location.SetAttribute('path', $route)
-        [void]$Config.DocumentElement.AppendChild($location)
-    }
-    else {
-        $location = $locations[0]
+    $changed = $false
+    $legacyLocations = @($Config.DocumentElement.SelectNodes('location') |
+        Where-Object { $_.GetAttribute('path').TrimEnd('/') -ieq 'api/admin/bgm/tracks' })
+    foreach ($location in $legacyLocations) {
+        $node = $location.SelectSingleNode('system.webServer/security/requestFiltering/requestLimits')
+        if ($null -eq $node -or $node.GetAttribute('maxAllowedContentLength') -ne '4294967295') {
+            continue
+        }
+        $node.RemoveAttribute('maxAllowedContentLength')
+        $changed = $true
+        while ($node -ne $location -and $node.Attributes.Count -eq 0 -and !$node.SelectSingleNode('*')) {
+            $parent = $node.ParentNode
+            [void]$parent.RemoveChild($node)
+            $node = $parent
+        }
+        if ($node -eq $location -and $location.Attributes.Count -eq 1 -and !$location.SelectSingleNode('*')) {
+            [void]$location.ParentNode.RemoveChild($location)
+        }
     }
 
-    $node = $location
-    foreach ($name in @('system.webServer', 'security', 'requestFiltering', 'requestLimits')) {
+    # The in-process ASP.NET Core handler requires application-level IIS settings.
+    # Only the BGM upload action opts out of ASP.NET Core's regular request limit.
+    $node = $Config.SelectSingleNode('/configuration/location[@path="."]/system.webServer')
+    if ($null -eq $node) {
+        $node = Get-OrAddXmlChild -Parent $Config.DocumentElement -Name 'system.webServer'
+    }
+    foreach ($name in @('security', 'requestFiltering', 'requestLimits')) {
         $node = Get-OrAddXmlChild -Parent $node -Name $name
     }
     if ($node.GetAttribute('maxAllowedContentLength') -eq $Limit) {
-        return $false
+        return $changed
     }
     $node.SetAttribute('maxAllowedContentLength', $Limit)
     return $true
@@ -137,7 +147,7 @@ if (Test-Path -LiteralPath $artifactWebConfig -PathType Leaf) {
     $artifactConfig = New-Object System.Xml.XmlDocument
     $artifactConfig.Load($artifactWebConfig)
     $bgmLimitNode = $artifactConfig.SelectSingleNode(
-        '/configuration/location[@path="api/admin/bgm/tracks"]/system.webServer/security/requestFiltering/requestLimits/@maxAllowedContentLength')
+        '/configuration/location[@path="."]/system.webServer/security/requestFiltering/requestLimits/@maxAllowedContentLength')
     if ($null -ne $bgmLimitNode) {
         $parsedLimit = [uint32]0
         if (-not [uint32]::TryParse($bgmLimitNode.Value, [ref]$parsedLimit) -or $parsedLimit -eq 0) {
@@ -244,7 +254,7 @@ try {
         if (Set-BgmUploadLimit -Config $verifiedConfig -Limit $bgmLimit) {
             throw 'The BGM upload request limit was not persisted in IIS configuration.'
         }
-        Write-Host 'Configured the IIS request limit for BGM uploads.'
+        Write-Host 'Configured the API application-level IIS request limit for BGM uploads.'
     }
     if ($EnableNotifications) {
         $verifiedFlag = $verifiedConfig.SelectSingleNode('//system.webServer/aspNetCore/environmentVariables/environmentVariable[@name="Notifications__Enabled"]')
@@ -281,6 +291,22 @@ try {
 
     if (-not $healthCheckSucceeded) {
         throw "API health check failed: $HealthCheckUrl"
+    }
+
+    if ($null -ne $bgmLimit) {
+        $probeUrl = [Uri]::new([Uri]$HealthCheckUrl, "/api/admin/bgm/tracks?deploymentCheck=$cacheBuster")
+        try {
+            $probe = Invoke-WebRequest -Uri $probeUrl.AbsoluteUri -UseBasicParsing -TimeoutSec 15
+            $probeStatus = [int]$probe.StatusCode
+        }
+        catch {
+            if ($null -eq $_.Exception.Response) { throw }
+            $probeStatus = [int]$_.Exception.Response.StatusCode
+        }
+        if ($probeStatus -ne 401) {
+            throw "BGM tracks health check expected HTTP 401, received HTTP $probeStatus."
+        }
+        Write-Host 'Verified anonymous BGM tracks request returned HTTP 401.'
     }
 
     Write-Host "API deployment and health check completed: $deployRoot"
