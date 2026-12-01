@@ -39,6 +39,48 @@ function Test-ArtifactExcludedItem {
     return $Item.Name -ieq 'web.config' -or $Item.Name -ilike 'appsettings*.json'
 }
 
+function Get-OrAddXmlChild {
+    param([System.Xml.XmlElement]$Parent, [string]$Name)
+
+    $children = $Parent.SelectNodes($Name)
+    if ($children.Count -gt 1) {
+        throw "Duplicate IIS configuration element: $Name"
+    }
+    if ($children.Count -eq 1) {
+        return $children[0]
+    }
+    return $Parent.AppendChild($Parent.OwnerDocument.CreateElement($Name))
+}
+
+function Set-BgmUploadLimit {
+    param([System.Xml.XmlDocument]$Config, [string]$Limit)
+
+    $route = 'api/admin/bgm/tracks'
+    $locations = @($Config.DocumentElement.SelectNodes('location') |
+        Where-Object { $_.GetAttribute('path').TrimEnd('/') -ieq $route })
+    if ($locations.Count -gt 1) {
+        throw 'Duplicate IIS locations for BGM uploads.'
+    }
+    if ($locations.Count -eq 0) {
+        $location = $Config.CreateElement('location')
+        $location.SetAttribute('path', $route)
+        [void]$Config.DocumentElement.AppendChild($location)
+    }
+    else {
+        $location = $locations[0]
+    }
+
+    $node = $location
+    foreach ($name in @('system.webServer', 'security', 'requestFiltering', 'requestLimits')) {
+        $node = Get-OrAddXmlChild -Parent $node -Name $name
+    }
+    if ($node.GetAttribute('maxAllowedContentLength') -eq $Limit) {
+        return $false
+    }
+    $node.SetAttribute('maxAllowedContentLength', $Limit)
+    return $true
+}
+
 function Remove-ItemWithRetry {
     param(
         [Parameter(Mandatory = $true)]
@@ -89,21 +131,43 @@ if (-not (Test-Path -LiteralPath $webConfigPath -PathType Leaf)) {
     throw "The IIS web.config file was not found: $webConfigPath"
 }
 
+$bgmLimit = $null
+$artifactWebConfig = Join-Path $artifactRoot 'web.config'
+if (Test-Path -LiteralPath $artifactWebConfig -PathType Leaf) {
+    $artifactConfig = New-Object System.Xml.XmlDocument
+    $artifactConfig.Load($artifactWebConfig)
+    $bgmLimitNode = $artifactConfig.SelectSingleNode(
+        '/configuration/location[@path="api/admin/bgm/tracks"]/system.webServer/security/requestFiltering/requestLimits/@maxAllowedContentLength')
+    if ($null -ne $bgmLimitNode) {
+        $parsedLimit = [uint32]0
+        if (-not [uint32]::TryParse($bgmLimitNode.Value, [ref]$parsedLimit) -or $parsedLimit -eq 0) {
+            throw 'Invalid BGM upload request limit in the publish artifact.'
+        }
+        $bgmLimit = $parsedLimit.ToString([Globalization.CultureInfo]::InvariantCulture)
+    }
+}
+
 $originalWebConfig = $null
-$notificationConfig = $null
-if ($EnableNotifications) {
+$serverConfig = $null
+$bgmConfigChanged = $false
+if ($EnableNotifications -or $null -ne $bgmLimit) {
     $originalWebConfig = [System.IO.File]::ReadAllBytes($webConfigPath)
-    $notificationConfig = New-Object System.Xml.XmlDocument
-    $notificationConfig.PreserveWhitespace = $true
-    $notificationConfig.Load($webConfigPath)
-    $aspNetCoreNodes = $notificationConfig.SelectNodes('//system.webServer/aspNetCore')
+    $serverConfig = New-Object System.Xml.XmlDocument
+    $serverConfig.PreserveWhitespace = $true
+    $serverConfig.Load($webConfigPath)
+}
+if ($null -ne $bgmLimit) {
+    $bgmConfigChanged = Set-BgmUploadLimit -Config $serverConfig -Limit $bgmLimit
+}
+if ($EnableNotifications) {
+    $aspNetCoreNodes = $serverConfig.SelectNodes('//system.webServer/aspNetCore')
     if ($aspNetCoreNodes.Count -ne 1) {
         throw 'Expected exactly one IIS aspNetCore configuration before enabling notifications.'
     }
     $aspNetCore = $aspNetCoreNodes[0]
     $variables = $aspNetCore.SelectSingleNode('environmentVariables')
     if ($null -eq $variables) {
-        $variables = $notificationConfig.CreateElement('environmentVariables')
+        $variables = $serverConfig.CreateElement('environmentVariables')
         [void]$aspNetCore.AppendChild($variables)
     }
     $notificationVariables = @($variables.SelectNodes('environmentVariable') |
@@ -112,7 +176,7 @@ if ($EnableNotifications) {
         throw 'Duplicate Notifications__Enabled IIS settings; resolve before deployment.'
     }
     if ($notificationVariables.Count -eq 0) {
-        $notificationVariable = $notificationConfig.CreateElement('environmentVariable')
+        $notificationVariable = $serverConfig.CreateElement('environmentVariable')
         [void]$variables.AppendChild($notificationVariable)
     }
     else {
@@ -149,7 +213,7 @@ foreach ($item in $existingApplicationItems) {
 }
 
 $offlineCreated = $false
-$notificationsConfigUpdated = $false
+$serverConfigWritten = $false
 
 try {
     Set-Content -LiteralPath $offlinePath -Value 'API deployment in progress.' -Encoding UTF8
@@ -170,11 +234,19 @@ try {
         throw 'Deployment verification failed because ToBeClarify.Api.dll is missing.'
     }
 
-    if ($EnableNotifications) {
-        $notificationsConfigUpdated = $true
-        $notificationConfig.Save($webConfigPath)
+    if ($EnableNotifications -or $bgmConfigChanged) {
+        $serverConfigWritten = $true
+        $serverConfig.Save($webConfigPath)
         $verifiedConfig = New-Object System.Xml.XmlDocument
         $verifiedConfig.Load($webConfigPath)
+    }
+    if ($bgmConfigChanged) {
+        if (Set-BgmUploadLimit -Config $verifiedConfig -Limit $bgmLimit) {
+            throw 'The BGM upload request limit was not persisted in IIS configuration.'
+        }
+        Write-Host 'Configured the IIS request limit for BGM uploads.'
+    }
+    if ($EnableNotifications) {
         $verifiedFlag = $verifiedConfig.SelectSingleNode('//system.webServer/aspNetCore/environmentVariables/environmentVariable[@name="Notifications__Enabled"]')
         if ($null -eq $verifiedFlag -or $verifiedFlag.GetAttribute('value') -ne 'true') {
             throw 'Notification enablement was not persisted in IIS configuration.'
@@ -222,9 +294,9 @@ catch {
         Start-Sleep -Seconds 5
     }
 
-    if ($notificationsConfigUpdated) {
+    if ($serverConfigWritten) {
         [System.IO.File]::WriteAllBytes($webConfigPath, $originalWebConfig)
-        Write-Host 'Restored the previous notification environment setting.'
+        Write-Host 'Restored the previous IIS web.config.'
     }
 
     Get-ChildItem -LiteralPath $deployRoot -Force |
