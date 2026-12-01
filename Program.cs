@@ -107,6 +107,7 @@ builder.Services.AddScoped<ToBeClarify.Api.Services.Menu.MenuSortService>();
 builder.Services.AddScoped<ToBeClarify.Api.Services.Menu.MenuQuoteService>();
 builder.Services.AddScoped<ToBeClarify.Api.Services.Menu.MenuNotifications>();
 builder.Services.AddScoped<ToBeClarify.Api.Services.Menu.NotificationSounds>();
+builder.Services.AddScoped<ToBeClarify.Api.Services.Bgm.BgmService>();
 builder.Services.AddHostedService<ToBeClarify.Api.Services.Menu.MenuNotificationWorker>();
 builder.Services.AddScoped<IRoomAdminRepository, RoomAdminRepository>();
 builder.Services.AddScoped<IAdminRoomService, AdminRoomService>();
