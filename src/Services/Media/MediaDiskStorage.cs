@@ -30,6 +30,12 @@ public sealed class MediaDiskStorage(IOptions<MediaOptions> options, IWebHostEnv
     public Task WritePublic(string relativePath, Stream source, CancellationToken ct)
         => WriteAtomic(Resolve(PublicRoot, relativePath), source, ct);
 
+    public FileStream OpenPublic(string relativePath)
+        => new(Resolve(PublicRoot, relativePath), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+    public void DeletePublic(string relativePath)
+        => File.Delete(Resolve(PublicRoot, relativePath));
+
     public async Task<StoredImage> WritePrivate(string category, string id, byte[] bytes, CancellationToken ct)
     {
         if (category is not ("guestbook" or "delivery") || !Guid.TryParse(id, out var guid) || bytes.Length == 0)
