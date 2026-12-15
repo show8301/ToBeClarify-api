@@ -3,6 +3,13 @@ namespace ToBeClarify.Api.Repositories.Shared;
 /// <summary>Duty plan alias P and Taiwan-local parameter DutyAt are required.</summary>
 public static class StaffDutySql
 {
+    // M is the staff record. D belongs to the relevant business date.
+    // Shift coverage is checked separately at the requested nomination time.
+    public const string AcceptsNominations = """
+        (M.IS_ACTIVE = TRUE AND M.IS_NOMINATABLE = TRUE
+         AND COALESCE(D.STOP_ACCEPTING_NEW_ORDERS, FALSE) = FALSE)
+        """;
+
     // Approval and the plan interval are the only authority for duty status.
     // End times at or before the start belong to the following calendar day.
     public const string IsOnDuty = """

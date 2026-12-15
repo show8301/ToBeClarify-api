@@ -219,14 +219,15 @@ public sealed partial class OrderingRepository : DapperRepositoryBase, IOrdering
     public async Task<StaffOfferRow?> GetStaffOfferAsync(string staffId, string serviceId, DateOnly businessDate,
         CancellationToken cancellationToken)
     {
-        const string sql = """
+        const string sql = $"""
             SELECT M.`ID` AS StaffId, M.`DISPLAY_NAME` AS StaffName,
-                   M.`IS_NOMINATABLE` AS StaffIsNominatable, M.`BUFFER_MINUTES` AS BufferMinutes,
+                   {StaffDutySql.AcceptsNominations} AS StaffIsNominatable, M.`BUFFER_MINUTES` AS BufferMinutes,
                    SV.`ID` AS ServiceId, SV.`SERVICE_NAME` AS ServiceName, SV.`PRICE` AS Price,
-                   SV.`DURATION_MINUTES` AS DurationMinutes, SV.`IS_NOMINATABLE` AS ServiceIsNominatable,
+                   SV.`DURATION_MINUTES` AS DurationMinutes,
                    SV.`ADDITIONAL_PERSON_PRICE` AS AdditionalPersonPrice, SV.`IS_ENABLED` AS ServiceIsEnabled
             FROM `STAFF_MEMBERS` M
             JOIN `STAFF_SERVICES` SV ON SV.`STAFF_ID` = M.`ID`
+            LEFT JOIN STAFF_DAILY_WORK_MODES D ON D.STAFF_MEMBER_ID = M.ID AND D.BUSINESS_DATE = @BusinessDate
             WHERE M.`ID` = @StaffId AND SV.`ID` = @ServiceId AND M.`IS_ACTIVE` = TRUE LIMIT 1;
             """;
         return await QuerySingleOrDefaultAsync<StaffOfferRow>(sql, new
@@ -243,7 +244,7 @@ public sealed partial class OrderingRepository : DapperRepositoryBase, IOrdering
         const string sql = $"""
             SELECT M.`ID` AS StaffId, M.`DISPLAY_NAME` AS StaffName,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
-                   (M.`IS_NOMINATABLE` AND COALESCE(D.`STOP_ACCEPTING_NEW_ORDERS`, FALSE) = FALSE) AS StaffIsNominatable,
+                   {StaffDutySql.AcceptsNominations} AS StaffIsNominatable,
                    M.`BUFFER_MINUTES` AS BufferMinutes
             FROM `STAFF_MEMBERS` M
             LEFT JOIN `STAFF_DUTY_PLANS` P
@@ -1318,6 +1319,9 @@ public sealed partial class OrderingRepository : DapperRepositoryBase, IOrdering
                 throw new BusinessException("原指名資料已變更，無法送出加購服務。", "ADDON_PARENT_CHANGED");
             if (parent.ParentOrderStatus is not ("confirmed" or "in_service" or "partially_confirmed") || parent.ServiceEndsAt <= addon.SubmittedAt)
                 throw new BusinessException("原指名已不在可加購狀態。", "ADDON_PARENT_INACTIVE");
+            if (!await CanSellNominationAsync(connection, transaction, addon.SessionId, addon.StaffId,
+                    addon.ServiceId, null, cancellationToken))
+                throw new ConflictException("店員接單狀態或服務已變更，請重新選擇。", "ADDON_SERVICE_UNAVAILABLE");
             var existingAddonEnd = await connection.ExecuteScalarAsync<DateTime?>(new CommandDefinition("""
                 SELECT MAX(F.SCHEDULED_ENDS_AT)
                 FROM ORDER_FULFILLMENT_UNITS F JOIN ORDER_SERVICE_ADDONS A ON A.ID=F.RELATED_ID

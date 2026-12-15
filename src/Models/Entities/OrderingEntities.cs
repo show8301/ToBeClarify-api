@@ -104,7 +104,6 @@ public sealed class StaffOfferRow
     public string ServiceName { get; set; } = string.Empty;
     public int? Price { get; set; }
     public int? DurationMinutes { get; set; }
-    public bool ServiceIsNominatable { get; set; }
     public int? AdditionalPersonPrice { get; set; }
     public bool ServiceIsEnabled { get; set; }
 }

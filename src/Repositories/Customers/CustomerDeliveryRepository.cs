@@ -104,8 +104,8 @@ public sealed partial class CustomerDeliveryRepository(AppDbContext db, MediaDis
         if (existingUid is null)
         {
             await c.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO CUSTOMER_PROFILES (UID,DISPLAY_NAME,CREDENTIAL_HASH,CREATED_AT,UPDATED_AT)
-                VALUES (@Uid,@Name,NULL,NOW(6),NOW(6));
+                INSERT INTO CUSTOMER_PROFILES (UID,DISPLAY_NAME,CREATED_AT,UPDATED_AT)
+                VALUES (@Uid,@Name,NOW(6),NOW(6));
                 """, new { Uid = uid, Name = name }, tx, cancellationToken: ct));
         }
         else if (await c.ExecuteScalarAsync<int>(new CommandDefinition(

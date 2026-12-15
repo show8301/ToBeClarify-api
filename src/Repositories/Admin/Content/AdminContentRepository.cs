@@ -244,7 +244,6 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
             SELECT `ID` AS Id, `STAFF_ID` AS StaffId, `SERVICE_TYPE` AS ServiceType,
                    `SERVICE_NAME` AS ServiceName, `SERVICE_DESCRIPTION` AS ServiceDescription,
                    `PRICE_TEXT` AS PriceText, `PRICE` AS Price, `DURATION_MINUTES` AS DurationMinutes,
-                   `IS_NOMINATABLE` AS IsNominatable,
                    `ADDITIONAL_PERSON_PRICE` AS AdditionalPersonPrice,
                    `SORT_ORDER` AS SortOrder, `IS_ENABLED` AS IsEnabled
             FROM `STAFF_SERVICES` WHERE `STAFF_ID` = @StaffId
@@ -284,11 +283,11 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO `STAFF_SERVICES`
-                    (`ID`, `STAFF_ID`, `SERVICE_TYPE`, `SERVICE_NAME`, `SERVICE_DESCRIPTION`, `PRICE_TEXT`, `PRICE`, `DURATION_MINUTES`, `IS_NOMINATABLE`, `ADDITIONAL_PERSON_PRICE`, `SORT_ORDER`, `IS_ENABLED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
-                VALUES (@Id, @StaffId, @ServiceType, @ServiceName, @ServiceDescription, @PriceText, @Price, @DurationMinutes, @IsNominatable, @AdditionalPersonPrice, @SortOrder, @IsEnabled, @Now, @ActorId, @Now, @ActorId);
+                    (`ID`, `STAFF_ID`, `SERVICE_TYPE`, `SERVICE_NAME`, `SERVICE_DESCRIPTION`, `PRICE_TEXT`, `PRICE`, `DURATION_MINUTES`, `ADDITIONAL_PERSON_PRICE`, `SORT_ORDER`, `IS_ENABLED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
+                VALUES (@Id, @StaffId, @ServiceType, @ServiceName, @ServiceDescription, @PriceText, @Price, @DurationMinutes, @AdditionalPersonPrice, @SortOrder, @IsEnabled, @Now, @ActorId, @Now, @ActorId);
                 """, new { Id = string.IsNullOrWhiteSpace(service.Id) ? NewId() : service.Id, StaffId = id,
                     service.ServiceType, service.ServiceName, service.ServiceDescription, service.PriceText,
-                    service.Price, service.DurationMinutes, service.IsNominatable, service.AdditionalPersonPrice,
+                    service.Price, service.DurationMinutes, service.AdditionalPersonPrice,
                     service.SortOrder, service.IsEnabled, Now = now, ActorId = actorId }, transaction, cancellationToken: cancellationToken));
         }
 

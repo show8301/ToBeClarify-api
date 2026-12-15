@@ -395,6 +395,7 @@ public sealed class SaveStaffServiceRequest
     [Range(0, 1440)]
     public int? DurationMinutes { get; init; }
 
+    // Accepted for legacy clients only. The staff record controls nomination.
     public bool IsNominatable { get; init; } = true;
 
     [Range(0, int.MaxValue)]

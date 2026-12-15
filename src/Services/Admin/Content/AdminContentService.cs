@@ -497,7 +497,7 @@ public sealed class AdminContentService : IAdminContentService
             row.ProfileBio, row.ProfileLinkUrl, row.ProfileLinkText,
             row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
             row.BufferMinutes, row.IsNominatable, row.SortOrder, row.IsActive,
-            (await servicesTask).Select(Map).ToArray(), (await galleryTask).Select(item => new AdminStaffGalleryItemDto(
+            (await servicesTask).Select(service => Map(service, row.IsNominatable)).ToArray(), (await galleryTask).Select(item => new AdminStaffGalleryItemDto(
                 item.Id, item.StaffId, item.MediaId, _mediaUrls.BuildUrl(item.MediaId, "full"),
                 item.SortOrder, item.IsPublished)).ToArray(), MapDailyWorkMode(row), row.CanUseManagerPayrollRole, row.CanUseBackstage);
     }
@@ -753,9 +753,9 @@ public sealed class AdminContentService : IAdminContentService
     private static AdminMenuSetItemDto Map(AdminMenuSetItemRow row)
         => new(row.Id, row.MenuItemId, row.ItemName, row.ItemRole, row.Quantity, row.SortOrder);
 
-    private static AdminStaffServiceDto Map(AdminStaffServiceRow row)
+    private static AdminStaffServiceDto Map(AdminStaffServiceRow row, bool staffIsNominatable)
         => new(row.Id, row.StaffId, row.ServiceType, row.ServiceName, row.ServiceDescription, row.PriceText,
-            row.Price, row.DurationMinutes, row.IsNominatable, row.AdditionalPersonPrice,
+            row.Price, row.DurationMinutes, staffIsNominatable, row.AdditionalPersonPrice,
             row.SortOrder, row.IsEnabled);
 
     private static JsonElement ParseJson(string value)

@@ -43,8 +43,8 @@ internal static class ClientContentMappings
             mediaUrls.BuildUrl(row.AvatarMediaId, "card"), mediaUrls.BuildUrl(row.SignatureMediaId, "card"), row.RoleTitle,
             row.ShortBio, row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
             row.IsNominatable,
-            serviceRows.Where(service => service.ServiceType == "common").Select(MapStaffService).ToArray(),
-            serviceRows.Where(service => service.ServiceType == "special").Select(MapStaffService).ToArray())
+            serviceRows.Where(service => service.ServiceType == "common").Select(service => MapStaffService(service, row.IsNominatable)).ToArray(),
+            serviceRows.Where(service => service.ServiceType == "special").Select(service => MapStaffService(service, row.IsNominatable)).ToArray())
         {
             ProfileBio = row.ProfileBio,
             ProfileLinkUrl = row.ProfileLinkUrl,
@@ -52,9 +52,9 @@ internal static class ClientContentMappings
         };
     }
 
-    internal static StaffServiceDto MapStaffService(StaffServiceRow row)
+    internal static StaffServiceDto MapStaffService(StaffServiceRow row, bool staffIsNominatable)
         => new(row.Id, row.ServiceType, row.ServiceName, row.ServiceDescription, row.PriceText,
-            row.Price, row.DurationMinutes, row.IsNominatable, row.AdditionalPersonPrice);
+            row.Price, row.DurationMinutes, staffIsNominatable, row.AdditionalPersonPrice);
 
     internal static GalleryAlbumDto MapGalleryAlbum(GalleryAlbumRow row, MediaUrlService mediaUrls, DateTime now)
     {

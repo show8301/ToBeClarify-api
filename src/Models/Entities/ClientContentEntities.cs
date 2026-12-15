@@ -84,7 +84,6 @@ public sealed class StaffServiceRow
     public string? PriceText { get; set; }
     public int? Price { get; set; }
     public int? DurationMinutes { get; set; }
-    public bool IsNominatable { get; set; }
     public int? AdditionalPersonPrice { get; set; }
     public int SortOrder { get; set; }
 }

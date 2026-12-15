@@ -17,20 +17,28 @@ public sealed partial class OrderingRepository
     {
         foreach (var nominee in order.Nominees.OrderBy(n => n.StaffId, StringComparer.Ordinal))
         {
-            // Lock the approved plan and daily mode while deciding whether this new sale is allowed.
-            var eligible = await connection.ExecuteScalarAsync<int?>(new CommandDefinition($"""
-                SELECT CASE WHEN M.IS_ACTIVE=TRUE AND M.IS_NOMINATABLE=TRUE
-                    AND {StaffDutySql.IsOnDuty}
-                    AND COALESCE(D.STOP_ACCEPTING_NEW_ORDERS,FALSE)=FALSE THEN 1 ELSE 0 END
-                FROM CUSTOMER_ORDER_SESSIONS S JOIN STAFF_MEMBERS M ON M.ID=@StaffId
-                LEFT JOIN STAFF_DUTY_PLANS P ON P.STAFF_MEMBER_ID=M.ID AND P.BUSINESS_DATE=S.BUSINESS_DATE
-                LEFT JOIN STAFF_DAILY_WORK_MODES D ON D.STAFF_MEMBER_ID=M.ID AND D.BUSINESS_DATE=S.BUSINESS_DATE
-                WHERE S.ID=@SessionId FOR UPDATE
-                """, new { nominee.StaffId, order.SessionId, DutyAt=nominee.StartsAt }, tx, cancellationToken:ct));
-            if (eligible != 1)
+            if (!await CanSellNominationAsync(connection, tx, order.SessionId, nominee.StaffId,
+                    nominee.ServiceId, nominee.StartsAt, ct))
                 throw new ConflictException("店員班表或接單狀態已變更，請重新選擇。", "NOMINATION_UNAVAILABLE");
         }
     }
+
+    // Add-ons use the active parent slot. Only a new nomination needs a new shift check.
+    // Lock the staff, daily mode and optional service through the sale.
+    private static async Task<bool> CanSellNominationAsync(MySqlConnection connection, MySqlTransaction tx,
+        string sessionId, string staffId, string? serviceId, DateTime? dutyAt, CancellationToken ct)
+        => await connection.ExecuteScalarAsync<int?>(new CommandDefinition($"""
+            SELECT CASE WHEN {StaffDutySql.AcceptsNominations}
+                AND (@DutyAt IS NULL OR {StaffDutySql.IsOnDuty})
+                AND (@ServiceId IS NULL OR (SV.IS_ENABLED = TRUE AND SV.PRICE IS NOT NULL))
+                THEN 1 ELSE 0 END
+            FROM CUSTOMER_ORDER_SESSIONS S JOIN STAFF_MEMBERS M ON M.ID = @StaffId
+            LEFT JOIN STAFF_DUTY_PLANS P ON P.STAFF_MEMBER_ID = M.ID AND P.BUSINESS_DATE = S.BUSINESS_DATE
+            LEFT JOIN STAFF_DAILY_WORK_MODES D ON D.STAFF_MEMBER_ID = M.ID AND D.BUSINESS_DATE = S.BUSINESS_DATE
+            LEFT JOIN STAFF_SERVICES SV ON SV.STAFF_ID = M.ID AND SV.ID = @ServiceId
+            WHERE S.ID = @SessionId FOR UPDATE
+            """, new { SessionId = sessionId, StaffId = staffId, ServiceId = serviceId, DutyAt = dutyAt },
+            tx, cancellationToken: ct)) == 1;
 
     public async Task<OrderFulfillmentDto> GetFulfillmentAsync(string orderId, CancellationToken cancellationToken)
     {
