@@ -23,14 +23,27 @@ internal static class GuestbookImage
             var format = await Image.DetectFormatAsync(input, ct);
             if (format.Name.ToUpperInvariant() is not ("JPEG" or "PNG" or "WEBP")) throw Invalid();
             input.Position = 0;
-            var info = await Image.IdentifyAsync(input, ct);
+            var options = new DecoderOptions { MaxFrames = 2 };
+            var info = await Image.IdentifyAsync(options, input, ct);
+            if (info.FrameMetadataCollection.Count > 1) throw Invalid();
             if (info.Width > 6000 || info.Height > 6000 || (long)info.Width * info.Height > 12_000_000)
                 throw new BusinessException("請將留言圖片縮小到 1,200 萬畫素以下。", "GUESTBOOK_IMAGE_DIMENSIONS");
             input.Position = 0;
-            using var image = await Image.LoadAsync(new DecoderOptions { MaxFrames = 1 }, input, ct);
+            using var image = await Image.LoadAsync(options, input, ct);
+            if (image.Frames.Count != 1) throw Invalid();
             image.Mutate(x => x.AutoOrient());
+            if (Math.Max(image.Width, image.Height) > 1600)
+                image.Mutate(x => x.Resize(new ResizeOptions
+                {
+                    Mode = ResizeMode.Max, Size = new Size(1600, 1600), Sampler = KnownResamplers.Lanczos3
+                }));
             await using var output = new MemoryStream();
-            await image.SaveAsync(output, new WebpEncoder { Quality = 85, SkipMetadata = true }, ct);
+            foreach (var quality in new[] { 91, 87, 83 })
+            {
+                output.SetLength(0);
+                await image.SaveAsync(output, new WebpEncoder { Quality = quality, SkipMetadata = true }, ct);
+                if (output.Length <= 1536 * 1024) break;
+            }
             if (output.Length > MaxBytes)
                 throw new BusinessException("處理後的圖片超過 2 MB，請縮小圖片。", "GUESTBOOK_IMAGE_TOO_LARGE");
             return output.ToArray();
@@ -39,5 +52,5 @@ internal static class GuestbookImage
         catch (InvalidImageContentException) { throw Invalid(); }
     }
 
-    private static BusinessException Invalid() => new("請選擇有效的 JPEG、PNG 或 WebP 圖片。", "GUESTBOOK_IMAGE_INVALID");
+    private static BusinessException Invalid() => new("請選擇有效的靜態 JPEG、PNG 或 WebP 圖片。", "GUESTBOOK_IMAGE_INVALID");
 }

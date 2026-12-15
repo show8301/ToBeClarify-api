@@ -41,7 +41,11 @@ public sealed class StaffService : IStaffService
             row.ShortBio, row.ProfileBio, row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
             row.IsNominatable,
             gallery.Select(item => new StaffGalleryItemDto(item.Id,
-                _mediaUrls.BuildUrl(item.MediaId, "full") ?? string.Empty)).ToArray(),
+                _mediaUrls.BuildUrl(item.MediaId, "full") ?? string.Empty)
+            {
+                ThumbnailUrl = _mediaUrls.BuildUrl(item.MediaId, "thumbnail"),
+                Sources = _mediaUrls.PhotoSources(item.MediaId, item.ImageWidth, item.ImageHeight, item.ImageBytes)
+            }).ToArray(),
             services.Where(service => service.ServiceType == "common").Select(ClientContentMappings.MapStaffService).ToArray(),
             services.Where(service => service.ServiceType == "special").Select(ClientContentMappings.MapStaffService).ToArray());
     }

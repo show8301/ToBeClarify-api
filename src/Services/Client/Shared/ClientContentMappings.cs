@@ -68,7 +68,10 @@ internal static class ClientContentMappings
             mediaUrls.BuildUrl(row.MediaId, "full") ?? string.Empty,
             mediaUrls.BuildUrl(row.MediaId, "thumbnail"),
             row.Title, row.Caption,
-            row.ShotAt.HasValue ? ToTaiwanOffset(row.ShotAt.Value) : null);
+            row.ShotAt.HasValue ? ToTaiwanOffset(row.ShotAt.Value) : null)
+        {
+            Sources = mediaUrls.PhotoSources(row.MediaId, row.ImageWidth, row.ImageHeight, row.ImageBytes)
+        };
 
     internal static MenuItemDto MapMenuItem(MenuItemRow row, MediaUrlService mediaUrls)
         => new(row.Id, row.CategoryId, row.ItemName, row.ItemDescription, row.Price,

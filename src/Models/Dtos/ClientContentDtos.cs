@@ -76,7 +76,13 @@ public sealed record StaffServiceDto(
     bool IsNominatable,
     int? AdditionalPersonPrice);
 
-public sealed record StaffGalleryItemDto(string Id, string ImageUrl);
+public sealed record PhotoSourceDto(string Url, int Width, int Height);
+
+public sealed record StaffGalleryItemDto(string Id, string ImageUrl)
+{
+    public string? ThumbnailUrl { get; init; }
+    public IReadOnlyList<PhotoSourceDto> Sources { get; init; } = [];
+}
 
 public sealed record StaffDetailDto(
     string Id,
@@ -110,7 +116,10 @@ public sealed record GalleryItemDto(
     string? ThumbnailUrl,
     string? Title,
     string? Caption,
-    DateTimeOffset? ShotAt);
+    DateTimeOffset? ShotAt)
+{
+    public IReadOnlyList<PhotoSourceDto> Sources { get; init; } = [];
+}
 
 public sealed record GalleryAlbumDetailDto(
     string Id,

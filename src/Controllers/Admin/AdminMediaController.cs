@@ -21,8 +21,9 @@ public sealed class AdminMediaController : ControllerBase
     public async Task<ActionResult<ApiResponse<AdminMediaUploadDto>>> Upload(
         IFormFile file,
         [FromForm] string? category,
+        [FromForm] bool artwork,
         CancellationToken cancellationToken)
-        => Ok(ApiResponse<AdminMediaUploadDto>.Ok(await _service.UploadAsync(file, category, User, cancellationToken)));
+        => Ok(ApiResponse<AdminMediaUploadDto>.Ok(await _service.UploadAsync(file, category, User, cancellationToken, artwork)));
 
     [HttpPost("cleanup")]
     public async Task<ActionResult<ApiResponse<int>>> Cleanup(CleanupMediaRequest request, CancellationToken cancellationToken)

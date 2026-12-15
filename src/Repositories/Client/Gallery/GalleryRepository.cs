@@ -38,11 +38,13 @@ public sealed class GalleryRepository : DapperRepositoryBase, IGalleryRepository
     public async Task<IReadOnlyList<GalleryItemRow>> GetGalleryItemsAsync(string albumId, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT `ID` AS Id, `ALBUM_ID` AS AlbumId, `MEDIA_ID` AS MediaId,
-                   `TITLE` AS Title, `CAPTION` AS Caption, `SHOT_AT` AS ShotAt
-            FROM `GALLERY_ITEMS`
-            WHERE `ALBUM_ID` = @AlbumId AND `IS_PUBLISHED` = TRUE
-            ORDER BY `SORT_ORDER`, `SHOT_AT` DESC, `CREATED_AT` DESC;
+            SELECT I.ID AS Id, I.ALBUM_ID AS AlbumId, I.MEDIA_ID AS MediaId,
+                   I.TITLE AS Title, I.CAPTION AS Caption, I.SHOT_AT AS ShotAt,
+                   M.WIDTH AS ImageWidth, M.HEIGHT AS ImageHeight, M.FILE_SIZE AS ImageBytes
+            FROM GALLERY_ITEMS I
+            LEFT JOIN MEDIA_ASSETS M ON M.ID = I.MEDIA_ID AND M.IS_ACTIVE = TRUE
+            WHERE I.ALBUM_ID = @AlbumId AND I.IS_PUBLISHED = TRUE
+            ORDER BY I.SORT_ORDER, I.SHOT_AT DESC, I.CREATED_AT DESC;
             """;
         return await QueryAsync<GalleryItemRow>(sql, new { AlbumId = albumId }, cancellationToken);
     }

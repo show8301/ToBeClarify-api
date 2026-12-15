@@ -89,6 +89,9 @@ public sealed class StaffServiceRow
 
 public sealed class StaffGalleryItemRow
 {
+    public int? ImageWidth { get; set; }
+    public int? ImageHeight { get; set; }
+    public long? ImageBytes { get; set; }
     public string Id { get; set; } = string.Empty;
     public string StaffId { get; set; } = string.Empty;
     public string? MediaId { get; set; }
@@ -110,6 +113,9 @@ public sealed class GalleryAlbumRow
 
 public sealed class GalleryItemRow
 {
+    public int? ImageWidth { get; set; }
+    public int? ImageHeight { get; set; }
+    public long? ImageBytes { get; set; }
     public string Id { get; set; } = string.Empty;
     public string AlbumId { get; set; } = string.Empty;
     public string? MediaId { get; set; }
