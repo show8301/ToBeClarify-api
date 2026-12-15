@@ -61,17 +61,20 @@ public sealed record AdminHomeCarouselDto(
     string? EventTimeSnapshot,
     string? CtaLabel,
     int SortOrder,
-    bool IsEnabled);
+    bool IsEnabled, int CustomFields);
 
 public sealed class SaveHomeCarouselRequest
 {
+    [Range(0, 15)]
+    public int? CustomFields { get; init; }
+
     [StringLength(40)]
     public string? AlbumId { get; init; }
 
-    [Required, StringLength(120)]
+    [StringLength(120)]
     public string OverrideTitle { get; init; } = string.Empty;
 
-    [Required, StringLength(255)]
+    [StringLength(255)]
     public string OverrideSummary { get; init; } = string.Empty;
 
     [StringLength(40)]
@@ -408,7 +411,7 @@ public sealed record AdminGalleryAlbumDto(
     string? DetailContent,
     IReadOnlyList<AdminGalleryItemDto> Items,
     int SortOrder,
-    bool IsPublished);
+    bool IsPublished, GalleryEvent? EventContent, bool OnHome);
 
 public sealed record AdminGalleryItemDto(
     string Id,
@@ -423,6 +426,10 @@ public sealed record AdminGalleryItemDto(
 
 public sealed class SaveGalleryAlbumRequest
 {
+    // Absent on older clients. Never clear an existing event implicitly.
+    public GalleryEvent? EventContent { get; init; }
+    public bool? OnHome { get; init; }
+
     [Required, StringLength(100, MinimumLength = 1)]
     public string AlbumTitle { get; init; } = string.Empty;
 

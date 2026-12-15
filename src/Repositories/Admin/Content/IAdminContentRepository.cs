@@ -45,6 +45,7 @@ public interface IAdminContentRepository
     Task<AdminGalleryAlbumRow?> GetGalleryAlbumAsync(string id, CancellationToken cancellationToken);
     Task<IReadOnlyList<AdminGalleryItemRow>> GetGalleryItemsAsync(string albumId, CancellationToken cancellationToken);
     Task UpsertGalleryAlbumAsync(string id, SaveGalleryAlbumRequest request, string actorId, DateTime now, CancellationToken cancellationToken);
+    Task SortGalleryAlbumsAsync(IReadOnlyList<string> ids, string actorId, DateTime now, CancellationToken cancellationToken);
     Task DeleteGalleryAlbumAsync(string id, string actorId, DateTime now, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AdminPricingRuleRow>> GetPricingRulesAsync(CancellationToken cancellationToken);

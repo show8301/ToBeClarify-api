@@ -16,8 +16,9 @@ public sealed class GalleryRepository : DapperRepositoryBase, IGalleryRepository
             SELECT `ID` AS Id, `ALBUM_TITLE` AS AlbumTitle, `ALBUM_DESCRIPTION` AS AlbumDescription,
                    `COVER_MEDIA_ID` AS CoverMediaId,
                    `PERIOD_TEXT` AS PeriodText,
-                   `ENDS_AT` AS EndsAt, `DETAIL_CONTENT` AS DetailContent
-            FROM `GALLERY_ALBUMS` WHERE `IS_PUBLISHED` = TRUE ORDER BY `SORT_ORDER`, `ALBUM_TITLE`;
+                   `ENDS_AT` AS EndsAt, `EVENT_CONTENT` AS EventJson,
+                   (SELECT COUNT(*) FROM `GALLERY_ITEMS` I WHERE I.`ALBUM_ID` = A.`ID` AND I.`IS_PUBLISHED` = TRUE) AS PhotoCount
+            FROM `GALLERY_ALBUMS` A WHERE `IS_PUBLISHED` = TRUE ORDER BY `SORT_ORDER`, `ALBUM_TITLE`;
             """;
         return await QueryAsync<GalleryAlbumRow>(sql, null, cancellationToken);
     }
@@ -28,7 +29,7 @@ public sealed class GalleryRepository : DapperRepositoryBase, IGalleryRepository
             SELECT `ID` AS Id, `ALBUM_TITLE` AS AlbumTitle, `ALBUM_DESCRIPTION` AS AlbumDescription,
                    `COVER_MEDIA_ID` AS CoverMediaId,
                    `PERIOD_TEXT` AS PeriodText,
-                   `ENDS_AT` AS EndsAt, `DETAIL_CONTENT` AS DetailContent
+                   `ENDS_AT` AS EndsAt, `EVENT_CONTENT` AS EventJson, `DETAIL_CONTENT` AS DetailContent
             FROM `GALLERY_ALBUMS` WHERE `ID` = @Id AND `IS_PUBLISHED` = TRUE LIMIT 1;
             """;
         return await QuerySingleOrDefaultAsync<GalleryAlbumRow>(sql, new { Id = id }, cancellationToken);

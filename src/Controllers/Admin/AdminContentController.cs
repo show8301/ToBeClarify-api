@@ -202,6 +202,14 @@ public sealed class AdminContentController : ControllerBase
     public async Task<ActionResult<ApiResponse<AdminGalleryAlbumDto>>> CreateGalleryAlbum(SaveGalleryAlbumRequest request, CancellationToken cancellationToken)
         => Ok(ApiResponse<AdminGalleryAlbumDto>.Ok(await _service.SaveGalleryAlbumAsync(null, request, User, cancellationToken)));
 
+    [HttpPut("gallery-albums/order")]
+    [Authorize(Policy = "AdminManager")]
+    public async Task<ActionResult<ApiResponse<bool>>> SortGalleryAlbums(GalleryOrderRequest request, CancellationToken cancellationToken)
+    {
+        await _service.SortGalleryAlbumsAsync(request, User, cancellationToken);
+        return Ok(ApiResponse<bool>.Ok(true));
+    }
+
     [HttpPut("gallery-albums/{id}")]
     [Authorize(Policy = "AdminManager")]
     public async Task<ActionResult<ApiResponse<AdminGalleryAlbumDto>>> UpdateGalleryAlbum(string id, SaveGalleryAlbumRequest request, CancellationToken cancellationToken)

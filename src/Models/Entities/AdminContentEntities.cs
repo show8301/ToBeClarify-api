@@ -23,6 +23,7 @@ public sealed class AdminNavigationItemRow
 
 public sealed class AdminHomeCarouselRow
 {
+    public int CustomFields { get; set; }
     public string Id { get; set; } = string.Empty;
     public string? AlbumId { get; set; }
     public string OverrideTitle { get; set; } = string.Empty;
@@ -121,6 +122,8 @@ public sealed class AdminDutyPlanRow
 
 public sealed class AdminGalleryAlbumRow
 {
+    public string? EventJson { get; set; }
+    public bool OnHome { get; set; }
     public string Id { get; set; } = string.Empty;
     public string AlbumTitle { get; set; } = string.Empty;
     public string? AlbumDescription { get; set; }
