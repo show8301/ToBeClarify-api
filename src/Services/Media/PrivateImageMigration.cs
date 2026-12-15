@@ -1,16 +1,15 @@
-using System.Security.Cryptography;
 using Dapper;
 using ToBeClarify.Api.Infrastructure;
 
 namespace ToBeClarify.Api.Services.Media;
 
-// Operator-invoked only. No automatic schema changes, startup migration, or blob deletion.
+// Keep the deployed CLI and summary format stable for verify-private-images.ps1.
 public sealed class PrivateImageMigration(AppDbContext db, MediaDiskStorage disk, ILogger<PrivateImageMigration> logger)
 {
     public async Task Run(string mode, CancellationToken ct)
     {
-        if (mode is not ("copy" or "verify" or "clear-legacy" or "report-orphans"))
-            throw new ArgumentException("private-image-migration must be copy, verify, clear-legacy, or report-orphans.");
+        if (mode is not ("verify" or "report-orphans"))
+            throw new ArgumentException("private-image-migration must be verify or report-orphans.");
         _ = disk.PrivateRoot; // Validate configuration before touching any records.
         if (mode == "report-orphans") { await ReportOrphans(ct); return; }
         var processed = 0;
@@ -19,47 +18,26 @@ public sealed class PrivateImageMigration(AppDbContext db, MediaDiskStorage disk
             var categoryCount = 0;
             long categoryBytes = 0;
             var table = category == "guestbook" ? "GUESTBOOK_IMAGES" : "ART_DELIVERY_ASSETS";
-            var blob = category == "guestbook" ? "IMAGE_BYTES" : "FILE_BYTES";
             var predicate = category == "guestbook" ? "TRUE" : "KIND='image'";
             string cursor = "";
             while (true)
             {
                 await using var c = await db.CreateOpenConnectionAsync(ct);
-                var ids = (await c.QueryAsync<string>(new CommandDefinition(
-                    $"SELECT ID FROM {table} WHERE {predicate} AND ID>@Cursor ORDER BY ID LIMIT 100;",
-                    new { Cursor = cursor }, cancellationToken: ct))).AsList();
-                if (ids.Count == 0) break;
-                foreach (var id in ids)
+                var rows = (await c.QueryAsync<PrivateImageRow>(new CommandDefinition(
+                    $"""
+                    SELECT ID AS Id, STORAGE_PATH AS StoragePath, BYTE_SIZE AS ByteSize, SHA256 AS Sha256
+                    FROM {table} WHERE {predicate} AND ID > @Cursor ORDER BY ID LIMIT 100;
+                    """, new { Cursor = cursor }, cancellationToken: ct))).AsList();
+                if (rows.Count == 0) break;
+                foreach (var row in rows)
                 {
-                    // Lock one row at a time; never keep all image blobs in memory.
-                    await using var tx = await c.BeginTransactionAsync(ct);
-                    var row = await c.QuerySingleOrDefaultAsync<PrivateImageRow>(new CommandDefinition(
-                        $"SELECT STORAGE_PATH AS StoragePath,BYTE_SIZE AS ByteSize,SHA256 AS Sha256,{blob} AS LegacyBytes FROM {table} WHERE ID=@Id FOR UPDATE;",
-                        new { Id = id }, tx, cancellationToken: ct));
-                    if (row is null) { await tx.RollbackAsync(ct); continue; }
-                    if (row.StoragePath is null)
-                    {
-                        if (mode != "copy") throw new InvalidDataException($"Unmigrated {category} image {id}; run copy first.");
-                        var legacy = row.LegacyBytes ?? throw new InvalidDataException($"Image {id} has no bytes.");
-                        var stored = await disk.WritePrivate(category, id, legacy, ct);
-                        await c.ExecuteAsync(new CommandDefinition(
-                            $"UPDATE {table} SET STORAGE_PATH=@StoragePath,BYTE_SIZE=@ByteSize,SHA256=@Sha256 WHERE ID=@Id;",
-                            new { Id = id, stored.StoragePath, stored.ByteSize, stored.Sha256 }, tx, cancellationToken: ct));
-                        row.StoragePath = stored.StoragePath;
-                        row.ByteSize = stored.ByteSize;
-                        row.Sha256 = stored.Sha256;
-                    }
+                    ct.ThrowIfCancellationRequested();
                     var bytes = await row.Read(disk, ct);
-                    if (row.LegacyBytes is not null && !CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), SHA256.HashData(row.LegacyBytes)))
-                        throw new InvalidDataException($"File/DB checksum mismatch for {category} image {id}; legacy bytes retained.");
-                    if (mode == "clear-legacy" && row.LegacyBytes is not null)
-                        await c.ExecuteAsync(new CommandDefinition($"UPDATE {table} SET {blob}=NULL WHERE ID=@Id;", new { Id = id }, tx, cancellationToken: ct));
-                    await tx.CommitAsync(ct);
                     processed++;
                     categoryCount++;
                     categoryBytes += bytes.LongLength;
                 }
-                cursor = ids[^1];
+                cursor = rows[^1].Id;
                 logger.LogInformation("Private image migration {Mode}: {Category}, processed {Count} images.", mode, category, processed);
             }
             logger.LogInformation("Private image migration {Mode}: {Category} complete, {Count} images, {Bytes} bytes verified.", mode, category, categoryCount, categoryBytes);

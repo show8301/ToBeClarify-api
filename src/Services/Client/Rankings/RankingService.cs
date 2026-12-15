@@ -25,7 +25,7 @@ public sealed class RankingService : IRankingService
         var rows = await _repository.GetRankingsAsync(rankingType,
             string.IsNullOrWhiteSpace(periodLabel) ? null : periodLabel.Trim(), cancellationToken);
         return rows.Select(row => new RankingDto(row.Id, row.RankingType, row.TargetId, row.DisplayNameSnapshot,
-            _mediaUrls.BuildUrl(row.AvatarMediaId, row.LegacyAvatarSnapshot, "thumbnail"),
+            _mediaUrls.BuildUrl(row.AvatarMediaId, "thumbnail"),
             row.TitleBadge, row.RankPosition, row.ScoreValue, row.ScoreLabel, row.PeriodLabel)).ToArray();
     }
 }

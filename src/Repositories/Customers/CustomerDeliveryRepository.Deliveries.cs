@@ -121,8 +121,8 @@ public sealed partial class CustomerDeliveryRepository
         var assetId = Guid.NewGuid().ToString();
         var stored = bytes is null ? null : await disk.WritePrivate("delivery", assetId, bytes, ct);
         await c.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO ART_DELIVERY_ASSETS (ID,DELIVERY_ID,KIND,LABEL,URL,CONTENT_TYPE,BYTE_SIZE,FILE_BYTES,STORAGE_PATH,SHA256,CREATED_AT,CREATED_BY)
-            VALUES (@Id,@DeliveryId,@Kind,@Label,@Url,@ContentType,@Size,NULL,@StoragePath,@Sha256,NOW(6),@ActorId);
+            INSERT INTO ART_DELIVERY_ASSETS (ID,DELIVERY_ID,KIND,LABEL,URL,CONTENT_TYPE,BYTE_SIZE,STORAGE_PATH,SHA256,CREATED_AT,CREATED_BY)
+            VALUES (@Id,@DeliveryId,@Kind,@Label,@Url,@ContentType,@Size,@StoragePath,@Sha256,NOW(6),@ActorId);
             UPDATE ART_DELIVERIES SET STATUS='in_progress',VERSION=VERSION+1,UPDATED_AT=NOW(6),UPDATED_BY=@ActorId WHERE ID=@DeliveryId;
             """, new { Id = assetId, DeliveryId = id, Kind = bytes is null ? "link" : "image", Label = label, Url = url, ContentType = bytes is null ? null : "image/png", Size = bytes?.Length ?? 0, StoragePath = stored?.StoragePath, Sha256 = stored?.Sha256, ActorId = actorId }, tx, cancellationToken: ct));
         await ClearNotification(c, tx, id, ct);
@@ -148,8 +148,7 @@ public sealed partial class CustomerDeliveryRepository
     {
         await using var c = await db.CreateOpenConnectionAsync(ct);
         var image = await c.QuerySingleOrDefaultAsync<PrivateImageRow>(new CommandDefinition("""
-            SELECT A.STORAGE_PATH AS StoragePath,A.BYTE_SIZE AS ByteSize,A.SHA256 AS Sha256,
-                   CASE WHEN A.STORAGE_PATH IS NULL THEN A.FILE_BYTES ELSE NULL END AS LegacyBytes
+            SELECT A.STORAGE_PATH AS StoragePath,A.BYTE_SIZE AS ByteSize,A.SHA256 AS Sha256
             FROM ART_DELIVERY_ASSETS A JOIN ART_DELIVERIES D ON D.ID=A.DELIVERY_ID
             LEFT JOIN CUSTOMER_VISITS V ON V.SESSION_ID=D.SESSION_ID
             WHERE A.ID=@AssetId AND D.ID=@Id AND A.IS_REMOVED=FALSE AND A.KIND='image'
