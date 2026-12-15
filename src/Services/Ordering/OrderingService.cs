@@ -363,7 +363,7 @@ public sealed partial class OrderingService : IOrderingService
             {
                 offer = await _repository.GetStaffOfferAsync(staffId,
                     Required(line.ServiceId, "SERVICE_ID_REQUIRED"), businessDate, cancellationToken);
-                if (offer is null || (backfill is null && (!offer.ServiceIsNominatable || !offer.ServiceIsEnabled))
+                if (offer is null || (backfill is null && (!offer.StaffIsNominatable || !offer.ServiceIsEnabled))
                     || (!offer.Price.HasValue && !(backfill is not null && line.ServiceUnitPrice.HasValue)))
                     throw new BusinessException("此服務目前無法指名。", "NOMINATION_UNAVAILABLE");
             }
@@ -802,7 +802,8 @@ public sealed partial class OrderingService : IOrderingService
         var parent = await GetAddonParentAsync(nomineeId, cancellationToken);
         EnsureAddonActor(parent, actor);
         EnsureAddonParentActive(parent);
-        return (await _staffService.GetStaffServicesAsync(parent.StaffId, cancellationToken))
+        return (await _staffService.GetStaffServicesAsync(parent.StaffId, cancellationToken,
+                DateOnly.FromDateTime(parent.BusinessDate)))
             .Where(item => item.IsNominatable && item.Price.HasValue).ToArray();
     }
 
@@ -1047,7 +1048,7 @@ public sealed partial class OrderingService : IOrderingService
         var offer = await _repository.GetStaffOfferAsync(parent.StaffId,
             Required(request.ServiceId, "ADDON_SERVICE_REQUIRED"), DateOnly.FromDateTime(parent.BusinessDate),
             cancellationToken);
-        if (offer is null || !offer.ServiceIsNominatable || !offer.ServiceIsEnabled || !offer.Price.HasValue)
+        if (offer is null || !offer.StaffIsNominatable || !offer.ServiceIsEnabled || !offer.Price.HasValue)
             throw new BusinessException("此服務目前無法加購。", "ADDON_SERVICE_UNAVAILABLE");
 
         var effectiveStart = parent.StartsAt > now ? parent.StartsAt : now;

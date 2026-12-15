@@ -47,16 +47,16 @@ public sealed class StaffService : IStaffService
                 ThumbnailUrl = _mediaUrls.BuildUrl(item.MediaId, "thumbnail"),
                 Sources = _mediaUrls.PhotoSources(item.MediaId, item.ImageWidth, item.ImageHeight, item.ImageBytes)
             }).ToArray(),
-            services.Where(service => service.ServiceType == "common").Select(ClientContentMappings.MapStaffService).ToArray(),
-            services.Where(service => service.ServiceType == "special").Select(ClientContentMappings.MapStaffService).ToArray());
+            services.Where(service => service.ServiceType == "common").Select(service => ClientContentMappings.MapStaffService(service, row.IsNominatable)).ToArray(),
+            services.Where(service => service.ServiceType == "special").Select(service => ClientContentMappings.MapStaffService(service, row.IsNominatable)).ToArray());
     }
 
-    public async Task<IReadOnlyList<StaffServiceDto>> GetStaffServicesAsync(string id, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<StaffServiceDto>> GetStaffServicesAsync(string id, CancellationToken cancellationToken, DateOnly? businessDate = null)
     {
         var staffId = ClientContentMappings.RequiredId(id);
-        if (await _repository.GetStaffMemberAsync(staffId, cancellationToken) is null)
-            throw new NotFoundException("Staff member not found.", "STAFF_NOT_FOUND");
+        var row = await _repository.GetStaffMemberAsync(staffId, cancellationToken, businessDate)
+            ?? throw new NotFoundException("Staff member not found.", "STAFF_NOT_FOUND");
         var rows = await _repository.GetStaffServicesAsync(staffId, cancellationToken);
-        return rows.Select(ClientContentMappings.MapStaffService).ToArray();
+        return rows.Select(service => ClientContentMappings.MapStaffService(service, row.IsNominatable)).ToArray();
     }
 }

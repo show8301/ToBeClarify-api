@@ -26,7 +26,7 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
                    M.`AVATAR_MEDIA_ID` AS AvatarMediaId, M.`SIGNATURE_MEDIA_ID` AS SignatureMediaId,
                    M.`ROLE_TITLE` AS RoleTitle, M.`SHORT_BIO` AS ShortBio, M.`PROFILE_BIO` AS ProfileBio,
                    M.`PROFILE_LINK_URL` AS ProfileLinkUrl, M.`PROFILE_LINK_TEXT` AS ProfileLinkText,
-                   (M.`IS_NOMINATABLE` AND COALESCE(D.`STOP_ACCEPTING_NEW_ORDERS`, FALSE) = FALSE) AS IsNominatable,
+                   {StaffDutySql.AcceptsNominations} AS IsNominatable,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
                    CASE WHEN {StaffDutySql.IsOnDuty} = FALSE THEN 'off'
                         WHEN EXISTS (SELECT 1 FROM `STAFF_RESERVATIONS` R WHERE R.`STAFF_ID` = M.`ID` AND R.`RESERVATION_STATUS` = 'active' AND R.`STARTS_AT` <= @Now AND R.`ENDS_AT` > @Now)
@@ -61,7 +61,7 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
                    M.`AVATAR_MEDIA_ID` AS AvatarMediaId, M.`SIGNATURE_MEDIA_ID` AS SignatureMediaId,
                    M.`ROLE_TITLE` AS RoleTitle, M.`SHORT_BIO` AS ShortBio, M.`PROFILE_BIO` AS ProfileBio,
                    M.`PROFILE_LINK_URL` AS ProfileLinkUrl, M.`PROFILE_LINK_TEXT` AS ProfileLinkText,
-                   (M.`IS_NOMINATABLE` AND COALESCE(D.`STOP_ACCEPTING_NEW_ORDERS`, FALSE) = FALSE) AS IsNominatable,
+                   {StaffDutySql.AcceptsNominations} AS IsNominatable,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
                    CASE WHEN {StaffDutySql.IsOnDuty} = FALSE THEN 'off'
                         WHEN EXISTS (SELECT 1 FROM `STAFF_RESERVATIONS` R WHERE R.`STAFF_ID` = M.`ID` AND R.`RESERVATION_STATUS` = 'active' AND R.`STARTS_AT` <= @Now AND R.`ENDS_AT` > @Now)
@@ -90,7 +90,6 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
             SELECT `ID` AS Id, `STAFF_ID` AS StaffId, `SERVICE_TYPE` AS ServiceType,
                    `SERVICE_NAME` AS ServiceName, `SERVICE_DESCRIPTION` AS ServiceDescription,
                    `PRICE_TEXT` AS PriceText, `PRICE` AS Price, `DURATION_MINUTES` AS DurationMinutes,
-                   `IS_NOMINATABLE` AS IsNominatable,
                    `ADDITIONAL_PERSON_PRICE` AS AdditionalPersonPrice, `SORT_ORDER` AS SortOrder
             FROM `STAFF_SERVICES`
             WHERE `STAFF_ID` = @StaffId AND `IS_ENABLED` = TRUE
@@ -106,7 +105,6 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
             SELECT `ID` AS Id, `STAFF_ID` AS StaffId, `SERVICE_TYPE` AS ServiceType,
                    `SERVICE_NAME` AS ServiceName, `SERVICE_DESCRIPTION` AS ServiceDescription,
                    `PRICE_TEXT` AS PriceText, `PRICE` AS Price, `DURATION_MINUTES` AS DurationMinutes,
-                   `IS_NOMINATABLE` AS IsNominatable,
                    `ADDITIONAL_PERSON_PRICE` AS AdditionalPersonPrice, `SORT_ORDER` AS SortOrder
             FROM `STAFF_SERVICES`
             WHERE `STAFF_ID` IN @StaffIds AND `IS_ENABLED` = TRUE

@@ -435,7 +435,7 @@ Cookie 特性：
 - `priceText`：選填促銷／特殊價格文案；有值時公開前端優先顯示此文字，否則顯示 `price`
 - `price`：選填、非負整數，單位 Gil
 - `durationMinutes`：選填，0–1440 分鐘
-- `isNominatable`：舊版相容欄位；目前指名資格統一由店員主資料的 `isNominatable` 控制，管理畫面不再提供服務層級開關
+- `isNominatable`：舊版相容欄位；目前指名資格統一由店員主資料的 `isNominatable` 控制，管理畫面不再提供服務層級開關。舊版請求送入的服務旗標會被忽略。後台服務回傳主檔開關，公開服務回傳店員當日有效資格。
 - `additionalPersonPrice`：選填、非負整數，單位 Gil／每位額外人數
 - `sortOrder`
 - `isEnabled`
@@ -534,7 +534,7 @@ Cookie 特性：
 | 首頁 | `HOME_SLIDES` | 參照 `MEDIA_ASSETS` |
 | 規則 | `SHOP_RULES`、`PRICING_RULES` | 排序、啟用 |
 | 店員 | `STAFF_MEMBERS` | 店員公開與後台主資料；`BUFFER_MINUTES` 僅後台，`IS_NOMINATABLE` 供公開卡片 |
-| 店員 | `STAFF_SCHEDULES` | 每日上班狀態 |
+| 店員 | `STAFF_SCHEDULES` | 結算找不到核准班表時，以舊表的 `IS_WORKING` 備援 |
 | 店員 | `STAFF_SERVICES` | common / special 服務；結構化價格、分鐘、可指名與額外人數價格 |
 | 店員 | `STAFF_GALLERY_ITEMS` | 店員圖片與發布狀態 |
 | 店員 | `STAFF_RESERVATIONS` | 預約時段、狀態與顯示快照 |
@@ -694,9 +694,14 @@ DB 型別：
 
 - `PRICE INT NULL`：單位 Gil。
 - `DURATION_MINUTES INT NULL`：正整數分鐘。
-- `IS_NOMINATABLE BOOLEAN NOT NULL DEFAULT TRUE`：暫留作舊版 contract 相容；目前不參與公開指名資格或排程判斷。
 - `ADDITIONAL_PERSON_PRICE INT NULL`：每位額外人數的 Gil 價格。
 - `PRICE_TEXT VARCHAR(80) NULL`：促銷／特殊價格顯示文案；有值時顯示優先於 `PRICE`。
+
+### 14.4 店員指名與服務相容性
+
+`StaffDutySql.AcceptsNominations` 依店員啟用狀態、主檔開放指名及對應營業日的停止接單設定判斷。新指名另檢查預約起點的核准班表。加購沿用有效母指名的時段與營業日。兩者都會在成交交易內重查接單資格，指定服務時還會檢查歸屬、啟用及價格。歷史補登沿用原規則。
+
+[退役舊欄位的 migration](../db/migrations/20261216_02_retire_customer_and_staff_fields.sql) 只可在相容 API 已完成部署、備份及核對後執行。舊班表移除起訖時間與備註，預約僅移除備註。若需回復舊版 API，須先還原欄位、索引、約束及原值。
 
 ## 15. 維護本文件
 
