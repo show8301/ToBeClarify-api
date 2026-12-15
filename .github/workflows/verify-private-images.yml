@@ -1,0 +1,33 @@
+name: Verify private images
+on:
+  workflow_dispatch:
+    inputs:
+      backup_keys:
+        description: 'Optional comma-separated SHA-256 hashes of relative delivery paths to back up on the host'
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+# Serialize with API CI/CD (deploy.yml) so the installation stays fixed.
+concurrency:
+  group: api-API CI/CD-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify installed private images and optionally back up selected files
+        shell: powershell
+        env:
+          API_ROOT: ${{ vars.API_DEPLOY_PATH }}
+          BACKUP_KEYS: ${{ inputs.backup_keys }}
+        run: .\scripts\verify-private-images.ps1

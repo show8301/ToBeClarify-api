@@ -112,3 +112,31 @@ rows to their legacy blob columns first via an approved recovery procedure. Reta
 the new compatible reader or use a forward fix. After cleanup, recovery requires
 the private files or paired backups; a DB-only restore is insufficient. Never remove
 the private directory or old columns just to roll back code.
+
+## Manual production verification and encrypted P1 backup
+
+Run **Verify private images** from main after the deployment succeeds. With
+`backup_keys` empty it runs only the installed API's `verify` command. Compare
+both image counts and byte totals with MariaDB. The job never clears database
+columns, copies files into IIS, or uploads media to GitHub.
+
+For the scoped delivery backup, a DBA can supply a comma-separated list of
+lowercase hex SHA-256 digests of each selected UTF-8 relative STORAGE_PATH.
+Deliveries must use the API's canonical delivery/GUID/hash.png layout.
+Only selected images are copied. Each backup is encrypted with Windows DPAPI
+(CurrentUser), read back, decrypted, and checked against the file digest.
+The directory is `%LOCALAPPDATA%\ToBeClarify\PrivateBackups\<run-id>-<attempt>`
+under the runner identity. A partial backup or missing totals must block cleanup.
+
+Retain the runner profile and keys. For recovery under the same Windows account
+on that host, look up the retained row's path digest, read its `<digest>.dpapi`
+file, and call `ProtectedData.Unprotect(bytes, null, CurrentUser)`. Verify the
+length and SHA-256 against the retained metadata before a separately approved
+restore. This local safety copy does not replace independent disaster recovery
+backups. Do not expose paths, private files or configuration in Actions logs.
+
+For a DBA-controlled cleanup, first compare the successful job's totals and
+verified backup selection against a fresh, locked database snapshot. Limit the
+transaction to those verified rows, check lengths and hashes again, and roll
+back on any difference. Run verification again after commit. Do not combine
+this procedure with a simultaneous CLI cleanup.
