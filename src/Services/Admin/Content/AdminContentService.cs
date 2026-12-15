@@ -82,8 +82,14 @@ public sealed class AdminContentService : IAdminContentService
     {
         EnsureManager(actor);
         var albumId = Required(request.AlbumId, "CAROUSEL_ALBUM_ID_REQUIRED");
-        if (await _repository.GetGalleryAlbumAsync(albumId, cancellationToken) is null)
-            throw new NotFoundException("Gallery album not found.", "CAROUSEL_ALBUM_NOT_FOUND");
+        var target = await _repository.GetGalleryAlbumAsync(albumId, cancellationToken)
+            ?? throw new NotFoundException("Gallery album not found.", "CAROUSEL_ALBUM_NOT_FOUND");
+        if (!target.IsPublished && request.IsEnabled)
+        {
+            var previous = (await _repository.GetHomeCarouselsAsync(cancellationToken)).FirstOrDefault(c => c.Id == id);
+            if (previous is null || previous.AlbumId != albumId || !previous.IsEnabled)
+                throw new BusinessException("只能推薦已公開的週報。", "CAROUSEL_ALBUM_DRAFT");
+        }
         var entityId = string.IsNullOrWhiteSpace(id) ? NewId() : Required(id, "CAROUSEL_ID_REQUIRED");
         await _repository.UpsertHomeCarouselAsync(entityId, request, ActorId(actor), _clock.LocalDateTime, cancellationToken);
         return Map((await _repository.GetHomeCarouselsAsync(cancellationToken)).Single(x => x.Id == entityId));
@@ -353,6 +359,12 @@ public sealed class AdminContentService : IAdminContentService
     public async Task<AdminGalleryAlbumDto> SaveGalleryAlbumAsync(string? id, SaveGalleryAlbumRequest request, ClaimsPrincipal actor, CancellationToken cancellationToken)
     {
         EnsureManager(actor);
+        if (request.OnHome == true && !request.IsPublished)
+            throw new BusinessException("請先公開週報才能新增首頁推薦。", "GALLERY_HOME_DRAFT");
+        var content = request.EventContent;
+        if (content is null && !string.IsNullOrWhiteSpace(id))
+            content = GalleryEvents.Read((await _repository.GetGalleryAlbumAsync(id, cancellationToken))?.EventJson);
+        GalleryEvents.Validate(content, request.EndsAt);
         if (request.Items.Any(item => string.IsNullOrWhiteSpace(item.MediaId)))
             throw new BusinessException("Every gallery item must reference a media asset.", "GALLERY_ITEM_MEDIA_REQUIRED");
         var entityId = string.IsNullOrWhiteSpace(id) ? NewId() : Required(id, "GALLERY_ALBUM_ID_REQUIRED");
@@ -360,6 +372,14 @@ public sealed class AdminContentService : IAdminContentService
         var row = await _repository.GetGalleryAlbumAsync(entityId, cancellationToken)
             ?? throw new NotFoundException("Gallery album not found.", "GALLERY_ALBUM_NOT_FOUND");
         return await MapGalleryAlbumAsync(row, cancellationToken);
+    }
+
+    public async Task SortGalleryAlbumsAsync(GalleryOrderRequest request, ClaimsPrincipal actor, CancellationToken cancellationToken)
+    {
+        EnsureManager(actor);
+        if (request.Ids is not { Count: > 0 } || request.Ids.Any(string.IsNullOrWhiteSpace))
+            throw new BusinessException("請提供完整週報順序。", "GALLERY_ORDER_INVALID");
+        await _repository.SortGalleryAlbumsAsync(request.Ids, ActorId(actor), _clock.LocalDateTime, cancellationToken);
     }
 
     public async Task DeleteGalleryAlbumAsync(string id, ClaimsPrincipal actor, CancellationToken cancellationToken)
@@ -695,7 +715,7 @@ public sealed class AdminContentService : IAdminContentService
     private AdminHomeCarouselDto Map(AdminHomeCarouselRow row)
         => new(row.Id, row.AlbumId, row.OverrideTitle, row.OverrideSummary, row.OverrideMediaId,
             _mediaUrls.BuildUrl(row.OverrideMediaId, "hero"),
-            row.EventTimeSnapshot, row.CtaLabel, row.SortOrder, row.IsEnabled);
+            row.EventTimeSnapshot, row.CtaLabel, row.SortOrder, row.IsEnabled, row.CustomFields);
 
     private AdminHomeSlideDto Map(AdminHomeSlideRow row)
         => new(row.Id, row.MediaId, _mediaUrls.BuildUrl(row.MediaId, "hero"), row.SortOrder, row.IsEnabled, row.DisplaySeconds);
@@ -712,7 +732,7 @@ public sealed class AdminContentService : IAdminContentService
                 _mediaUrls.BuildUrl(item.MediaId, "full"),
                 _mediaUrls.BuildUrl(item.MediaId, "thumbnail"),
                 item.Title, item.Caption, item.ShotAt, item.SortOrder, item.IsPublished)).ToArray(),
-            row.SortOrder, row.IsPublished);
+            row.SortOrder, row.IsPublished, GalleryEvents.Read(row.EventJson), row.OnHome);
     }
 
     private static AdminPricingRuleDto Map(AdminPricingRuleRow row)

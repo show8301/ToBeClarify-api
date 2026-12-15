@@ -20,6 +20,8 @@ public sealed class NavigationItemRow
 
 public sealed class HomeEventCarouselRow
 {
+    public string? EventJson { get; set; }
+    public DateTime? EndsAt { get; set; }
     public string Id { get; set; } = string.Empty;
     public string? AlbumId { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -95,6 +97,8 @@ public sealed class StaffGalleryItemRow
 
 public sealed class GalleryAlbumRow
 {
+    public string? EventJson { get; set; }
+    public int PhotoCount { get; set; }
     public string Id { get; set; } = string.Empty;
     public string AlbumTitle { get; set; } = string.Empty;
     public string? AlbumDescription { get; set; }

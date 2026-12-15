@@ -21,7 +21,7 @@ public sealed record HomeEventCarouselDto(
     string? EventTime,
     string? CtaLabel,
     string? ImageUrl,
-    bool AlbumExists);
+    bool AlbumExists, GalleryStatus? EventStatus = null);
 
 public sealed record HomeSlideDto(
     string Id,
@@ -102,7 +102,7 @@ public sealed record GalleryAlbumDto(
     string? AlbumDescription,
     string? CoverImageUrl,
     string? PeriodText,
-    DateTimeOffset? EndsAt);
+    DateTimeOffset? EndsAt, int PhotoCount, GalleryStatus? EventStatus);
 
 public sealed record GalleryItemDto(
     string Id,
@@ -120,7 +120,7 @@ public sealed record GalleryAlbumDetailDto(
     string? PeriodText,
     DateTimeOffset? EndsAt,
     IReadOnlyList<string> Details,
-    IReadOnlyList<GalleryItemDto> Items);
+    IReadOnlyList<GalleryItemDto> Items, GalleryStatus? EventStatus, PublicGalleryEvent? EventContent);
 
 public sealed record GuestbookReplyDto(
     string Id,

@@ -54,10 +54,14 @@ internal static class ClientContentMappings
         => new(row.Id, row.ServiceType, row.ServiceName, row.ServiceDescription, row.PriceText,
             row.Price, row.DurationMinutes, row.IsNominatable, row.AdditionalPersonPrice);
 
-    internal static GalleryAlbumDto MapGalleryAlbum(GalleryAlbumRow row, MediaUrlService mediaUrls)
-        => new(row.Id, row.AlbumTitle, row.AlbumDescription,
-            mediaUrls.BuildUrl(row.CoverMediaId, "card"), row.PeriodText,
-            row.EndsAt.HasValue ? ToTaiwanOffset(row.EndsAt.Value) : null);
+    internal static GalleryAlbumDto MapGalleryAlbum(GalleryAlbumRow row, MediaUrlService mediaUrls, DateTime now)
+    {
+        var content = GalleryEvents.Read(row.EventJson);
+        return new(row.Id, row.AlbumTitle, row.AlbumDescription,
+            mediaUrls.BuildUrl(row.CoverMediaId, "card"), GalleryEvents.Period(row.PeriodText, content, row.EndsAt),
+            row.EndsAt.HasValue ? ToTaiwanOffset(row.EndsAt.Value) : null, row.PhotoCount,
+            GalleryEvents.Status(content, row.EndsAt, now));
+    }
 
     internal static GalleryItemDto MapGalleryItem(GalleryItemRow row, MediaUrlService mediaUrls)
         => new(row.Id,

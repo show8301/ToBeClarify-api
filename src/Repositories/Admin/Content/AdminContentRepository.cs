@@ -3,6 +3,7 @@ using ToBeClarify.Api.Exceptions;
 using Dapper;
 using ToBeClarify.Api.Infrastructure;
 using ToBeClarify.Api.Services.Ordering;
+using ToBeClarify.Api.Services;
 using ToBeClarify.Api.Models.Dtos;
 using ToBeClarify.Api.Models.Entities;
 using ToBeClarify.Api.Models;
@@ -83,7 +84,7 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
         => QueryAsync<AdminHomeCarouselRow>("""
             SELECT `ID` AS Id, `ALBUM_ID` AS AlbumId, `OVERRIDE_TITLE` AS OverrideTitle,
                    `OVERRIDE_SUMMARY` AS OverrideSummary, `OVERRIDE_MEDIA_ID` AS OverrideMediaId,
-                   `EVENT_TIME_SNAPSHOT` AS EventTimeSnapshot,
+                   `EVENT_TIME_SNAPSHOT` AS EventTimeSnapshot, `CUSTOM_FIELDS` AS CustomFields,
                    `CTA_LABEL` AS CtaLabel, `SORT_ORDER` AS SortOrder, `IS_ENABLED` AS IsEnabled
             FROM `HOME_EVENT_CAROUSELS` ORDER BY `SORT_ORDER`, `CREATED_AT` DESC;
             """, null, cancellationToken);
@@ -91,15 +92,16 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
     public Task UpsertHomeCarouselAsync(string id, SaveHomeCarouselRequest request, string actorId, DateTime now, CancellationToken cancellationToken)
         => ExecuteAsync("""
             INSERT INTO `HOME_EVENT_CAROUSELS`
-                (`ID`, `ALBUM_ID`, `OVERRIDE_TITLE`, `OVERRIDE_SUMMARY`, `OVERRIDE_MEDIA_ID`, `EVENT_TIME_SNAPSHOT`, `CTA_LABEL`, `SORT_ORDER`, `IS_ENABLED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
-            VALUES (@Id, @AlbumId, @OverrideTitle, @OverrideSummary, @OverrideMediaId, @EventTimeSnapshot, @CtaLabel, @SortOrder, @IsEnabled, @Now, @ActorId, @Now, @ActorId)
+                (`ID`, `ALBUM_ID`, `OVERRIDE_TITLE`, `OVERRIDE_SUMMARY`, `OVERRIDE_MEDIA_ID`, `EVENT_TIME_SNAPSHOT`, `CUSTOM_FIELDS`, `CTA_LABEL`, `SORT_ORDER`, `IS_ENABLED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
+            VALUES (@Id, @AlbumId, @OverrideTitle, @OverrideSummary, @OverrideMediaId, @EventTimeSnapshot, COALESCE(@CustomFields, 15), @CtaLabel, @SortOrder, @IsEnabled, @Now, @ActorId, @Now, @ActorId)
             ON DUPLICATE KEY UPDATE `ALBUM_ID` = VALUES(`ALBUM_ID`), `OVERRIDE_TITLE` = VALUES(`OVERRIDE_TITLE`),
                 `OVERRIDE_SUMMARY` = VALUES(`OVERRIDE_SUMMARY`), `OVERRIDE_MEDIA_ID` = VALUES(`OVERRIDE_MEDIA_ID`),
                 `EVENT_TIME_SNAPSHOT` = VALUES(`EVENT_TIME_SNAPSHOT`),
+                `CUSTOM_FIELDS` = COALESCE(@CustomFields, `CUSTOM_FIELDS`),
                 `CTA_LABEL` = VALUES(`CTA_LABEL`), `SORT_ORDER` = VALUES(`SORT_ORDER`),
                 `IS_ENABLED` = VALUES(`IS_ENABLED`), `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId;
             """, new { Id = id, request.AlbumId, request.OverrideTitle, request.OverrideSummary, request.OverrideMediaId,
-                request.EventTimeSnapshot, request.CtaLabel, request.SortOrder,
+                request.CustomFields, request.EventTimeSnapshot, request.CtaLabel, request.SortOrder,
                 request.IsEnabled, Now = now, ActorId = actorId }, cancellationToken);
 
     public Task DeleteHomeCarouselAsync(string id, string actorId, DateTime now, CancellationToken cancellationToken)
@@ -585,6 +587,9 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
             SELECT `ID` AS Id, `ALBUM_TITLE` AS AlbumTitle, `ALBUM_DESCRIPTION` AS AlbumDescription,
                    `COVER_MEDIA_ID` AS CoverMediaId,
                    `PERIOD_TEXT` AS PeriodText, `ENDS_AT` AS EndsAt, `DETAIL_CONTENT` AS DetailContent,
+                   `EVENT_CONTENT` AS EventJson,
+                   EXISTS(SELECT 1 FROM `HOME_EVENT_CAROUSELS` C
+                          WHERE C.`ALBUM_ID` = `GALLERY_ALBUMS`.`ID` AND C.`IS_ENABLED` = TRUE) AS OnHome,
                    `SORT_ORDER` AS SortOrder, `IS_PUBLISHED` AS IsPublished
             FROM `GALLERY_ALBUMS` ORDER BY `SORT_ORDER`, `ALBUM_TITLE`;
             """, null, cancellationToken);
@@ -594,6 +599,9 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
             SELECT `ID` AS Id, `ALBUM_TITLE` AS AlbumTitle, `ALBUM_DESCRIPTION` AS AlbumDescription,
                    `COVER_MEDIA_ID` AS CoverMediaId,
                    `PERIOD_TEXT` AS PeriodText, `ENDS_AT` AS EndsAt, `DETAIL_CONTENT` AS DetailContent,
+                   `EVENT_CONTENT` AS EventJson,
+                   EXISTS(SELECT 1 FROM `HOME_EVENT_CAROUSELS` C
+                          WHERE C.`ALBUM_ID` = `GALLERY_ALBUMS`.`ID` AND C.`IS_ENABLED` = TRUE) AS OnHome,
                    `SORT_ORDER` AS SortOrder, `IS_PUBLISHED` AS IsPublished
             FROM `GALLERY_ALBUMS` WHERE `ID` = @Id LIMIT 1;
             """, new { Id = id }, cancellationToken);
@@ -614,14 +622,16 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO `GALLERY_ALBUMS`
-                (`ID`, `ALBUM_TITLE`, `ALBUM_DESCRIPTION`, `COVER_MEDIA_ID`, `PERIOD_TEXT`, `ENDS_AT`, `DETAIL_CONTENT`, `SORT_ORDER`, `IS_PUBLISHED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
-            VALUES (@Id, @AlbumTitle, @AlbumDescription, @CoverMediaId, @PeriodText, @EndsAt, @DetailContent, @SortOrder, @IsPublished, @Now, @ActorId, @Now, @ActorId)
+                (`ID`, `ALBUM_TITLE`, `ALBUM_DESCRIPTION`, `COVER_MEDIA_ID`, `PERIOD_TEXT`, `ENDS_AT`, `DETAIL_CONTENT`, `EVENT_CONTENT`, `SORT_ORDER`, `IS_PUBLISHED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
+            VALUES (@Id, @AlbumTitle, @AlbumDescription, @CoverMediaId, @PeriodText, @EndsAt, @DetailContent, @EventJson, @SortOrder, @IsPublished, @Now, @ActorId, @Now, @ActorId)
             ON DUPLICATE KEY UPDATE `ALBUM_TITLE` = VALUES(`ALBUM_TITLE`), `ALBUM_DESCRIPTION` = VALUES(`ALBUM_DESCRIPTION`),
                 `COVER_MEDIA_ID` = VALUES(`COVER_MEDIA_ID`),
-                `PERIOD_TEXT` = VALUES(`PERIOD_TEXT`), `ENDS_AT` = VALUES(`ENDS_AT`), `DETAIL_CONTENT` = VALUES(`DETAIL_CONTENT`),
+                `PERIOD_TEXT` = VALUES(`PERIOD_TEXT`), `ENDS_AT` = VALUES(`ENDS_AT`),
+                `DETAIL_CONTENT` = IF(@EventJson IS NULL AND @DetailContent = '[]', `DETAIL_CONTENT`, VALUES(`DETAIL_CONTENT`)),
+                `EVENT_CONTENT` = COALESCE(@EventJson, `EVENT_CONTENT`),
                 `SORT_ORDER` = VALUES(`SORT_ORDER`), `IS_PUBLISHED` = VALUES(`IS_PUBLISHED`), `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId;
             """, new { Id = id, request.AlbumTitle, request.AlbumDescription, request.CoverMediaId,
-                request.PeriodText, request.EndsAt, request.DetailContent, request.SortOrder, request.IsPublished,
+                request.PeriodText, request.EndsAt, request.DetailContent, EventJson = GalleryEvents.Serialize(request.EventContent), request.SortOrder, request.IsPublished,
                 Now = now, ActorId = actorId }, transaction, cancellationToken: cancellationToken));
 
         await connection.ExecuteAsync(new CommandDefinition("DELETE FROM `GALLERY_ITEMS` WHERE `ALBUM_ID` = @AlbumId;",
@@ -636,6 +646,52 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
                     item.Title, item.Caption, item.ShotAt, item.SortOrder,
                     item.IsPublished, Now = now, ActorId = actorId }, transaction, cancellationToken: cancellationToken));
         }
+        // Only explicit switch changes affect existing homepage settings.
+        if (request.OnHome == false)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE `HOME_EVENT_CAROUSELS` SET `IS_ENABLED` = FALSE, `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId
+                WHERE `ALBUM_ID` = @Id;
+                """, new { Id = id, Now = now, ActorId = actorId }, transaction, cancellationToken: cancellationToken));
+        }
+        else if (request.OnHome == true)
+        {
+            var existing = await connection.QueryFirstOrDefaultAsync<string>(new CommandDefinition("""
+                SELECT `ID` FROM `HOME_EVENT_CAROUSELS`
+                WHERE `ALBUM_ID` = @Id ORDER BY `IS_ENABLED` DESC, `SORT_ORDER` LIMIT 1 FOR UPDATE;
+                """, new { Id = id }, transaction, cancellationToken: cancellationToken));
+            var fields = new { Id = existing ?? NewId(), AlbumId = id, Now = now, ActorId = actorId };
+            var sql = existing is null ? """
+                INSERT INTO `HOME_EVENT_CAROUSELS`
+                    (`ID`, `ALBUM_ID`, `CUSTOM_FIELDS`, `OVERRIDE_TITLE`, `OVERRIDE_SUMMARY`, `CTA_LABEL`, `SORT_ORDER`,
+                     `IS_ENABLED`, `CREATED_AT`, `CREATED_BY`, `UPDATED_AT`, `UPDATED_BY`)
+                SELECT @Id, @AlbumId, 0, '', '', '查看活動', COALESCE(MAX(`SORT_ORDER`), -1) + 1,
+                       TRUE, @Now, @ActorId, @Now, @ActorId FROM `HOME_EVENT_CAROUSELS`;
+                """ : """
+                UPDATE `HOME_EVENT_CAROUSELS` SET `IS_ENABLED` = TRUE, `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId
+                WHERE `ID` = @Id;
+                """;
+            await connection.ExecuteAsync(new CommandDefinition(sql, fields, transaction, cancellationToken: cancellationToken));
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SortGalleryAlbumsAsync(IReadOnlyList<string> ids, string actorId, DateTime now, CancellationToken cancellationToken)
+    {
+        await using var connection = await DbContext.CreateOpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var stored = await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT `ID` FROM `GALLERY_ALBUMS` ORDER BY `ID` FOR UPDATE;",
+            transaction: transaction, cancellationToken: cancellationToken));
+        var current = stored.ToHashSet(StringComparer.Ordinal);
+        if (ids.Count != current.Count || !current.SetEquals(ids))
+            throw new BusinessException("週報清單已變更，請重新載入後再排序。", "GALLERY_ORDER_CONFLICT");
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE `GALLERY_ALBUMS` SET `SORT_ORDER` = @Position, `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId
+            WHERE `ID` = @Id;
+            """, ids.Select((id, position) => new { Id = id, Position = position, ActorId = actorId, Now = now }),
+            transaction, cancellationToken: cancellationToken));
         await transaction.CommitAsync(cancellationToken);
     }
 

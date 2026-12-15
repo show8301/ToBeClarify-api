@@ -32,9 +32,15 @@ public sealed class HomeService : IHomeService
     public async Task<IReadOnlyList<HomeEventCarouselDto>> GetCarouselsAsync(CancellationToken cancellationToken)
     {
         var rows = await _repository.GetHomeEventCarouselsAsync(cancellationToken);
-        return rows.Select(row => new HomeEventCarouselDto(row.Id, row.AlbumId, row.Title,
-            row.Summary, row.EventTimeSnapshot, row.CtaLabel,
-            _mediaUrls.BuildUrl(row.MediaId, "hero"), row.AlbumExists)).ToArray();
+        var now = _clock.LocalDateTime;
+        return rows.Select(row =>
+        {
+            var content = GalleryEvents.Read(row.EventJson);
+            return new HomeEventCarouselDto(row.Id, row.AlbumId, row.Title, row.Summary,
+                GalleryEvents.Period(row.EventTimeSnapshot, content, row.EndsAt), row.CtaLabel,
+                _mediaUrls.BuildUrl(row.MediaId, "hero"), row.AlbumExists,
+                GalleryEvents.Status(content, row.EndsAt, now));
+        }).ToArray();
     }
 
     public async Task<IReadOnlyList<HomeSlideDto>> GetSlidesAsync(CancellationToken cancellationToken)
