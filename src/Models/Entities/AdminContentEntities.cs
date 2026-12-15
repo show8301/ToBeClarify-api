@@ -63,6 +63,8 @@ public sealed class AdminStaffMemberRow
     public string? RoleTitle { get; set; }
     public string? ShortBio { get; set; }
     public string? ProfileBio { get; set; }
+    public string? ProfileLinkUrl { get; set; }
+    public string? ProfileLinkText { get; set; }
     public bool IsWorkingToday { get; set; }
     public string CurrentStatus { get; set; } = string.Empty;
     public string? StatusText { get; set; }

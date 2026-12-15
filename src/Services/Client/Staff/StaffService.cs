@@ -38,7 +38,8 @@ public sealed class StaffService : IStaffService
         var gallery = await galleryTask;
         return new StaffDetailDto(row.Id, row.DisplayName, row.Nickname,
             _mediaUrls.BuildUrl(row.AvatarMediaId, "card"), _mediaUrls.BuildUrl(row.SignatureMediaId, "card"), row.RoleTitle,
-            row.ShortBio, row.ProfileBio, row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
+            row.ShortBio, row.ProfileBio, row.ProfileLinkUrl, row.ProfileLinkText,
+            row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
             row.IsNominatable,
             gallery.Select(item => new StaffGalleryItemDto(item.Id,
                 _mediaUrls.BuildUrl(item.MediaId, "full") ?? string.Empty)

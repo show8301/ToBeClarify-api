@@ -260,6 +260,8 @@ public sealed record AdminStaffMemberDto(
     string? RoleTitle,
     string? ShortBio,
     string? ProfileBio,
+    string? ProfileLinkUrl,
+    string? ProfileLinkText,
     bool IsWorkingToday,
     string CurrentStatus,
     string? StatusText,
@@ -317,6 +319,27 @@ public sealed class SaveStaffMemberRequest
     public string? ShortBio { get; init; }
 
     public string? ProfileBio { get; init; }
+
+    // Older clients omit the link entirely. Only an explicit URL field replaces or clears it.
+    internal bool ProfileLinkSpecified { get; private set; }
+
+    [StringLength(2048)]
+    public string? ProfileLinkUrl
+    {
+        get;
+        init
+        {
+            ProfileLinkSpecified = true;
+            field = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+    }
+
+    [StringLength(80)]
+    public string? ProfileLinkText
+    {
+        get;
+        init => field = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 
     // Legacy profile input only; ignored. Approved duty plans determine status.
     public bool IsWorkingToday { get; init; } = true;
