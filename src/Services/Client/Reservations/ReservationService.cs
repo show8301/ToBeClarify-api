@@ -25,7 +25,7 @@ public sealed class ReservationService : IReservationService
         var rows = await _repository.GetStaffReservationsAsync(ClientContentMappings.ToTaiwanDateTime(from)!.Value,
             ClientContentMappings.ToTaiwanDateTime(to)!.Value, cancellationToken);
         return rows.Select(row => new StaffReservationDto(row.Id, row.StaffId, row.StaffNameSnapshot,
-            _mediaUrls.BuildUrl(row.StaffAvatarMediaId, row.LegacyStaffAvatarSnapshot, "thumbnail"),
+            _mediaUrls.BuildUrl(row.StaffAvatarMediaId, "thumbnail"),
             row.ReservationStatus, ClientContentMappings.ToTaiwanOffset(row.StartsAt),
             ClientContentMappings.ToTaiwanOffset(row.EndsAt), row.ServiceLabel, row.CustomerName)).ToArray();
     }

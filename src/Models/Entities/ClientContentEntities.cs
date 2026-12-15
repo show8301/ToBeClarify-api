@@ -190,7 +190,6 @@ public sealed class StaffReservationRow
     public string StaffId { get; set; } = string.Empty;
     public string StaffNameSnapshot { get; set; } = string.Empty;
     public string? StaffAvatarMediaId { get; set; }
-    public string? LegacyStaffAvatarSnapshot { get; set; }
     public string ReservationStatus { get; set; } = string.Empty;
     public DateTime StartsAt { get; set; }
     public DateTime EndsAt { get; set; }
@@ -205,7 +204,6 @@ public sealed class RankingRow
     public string? TargetId { get; set; }
     public string DisplayNameSnapshot { get; set; } = string.Empty;
     public string? AvatarMediaId { get; set; }
-    public string? LegacyAvatarSnapshot { get; set; }
     public string? TitleBadge { get; set; }
     public int RankPosition { get; set; }
     public int ScoreValue { get; set; }

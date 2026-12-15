@@ -31,6 +31,6 @@
 4. 開啟下一個營業期後，再對同一分項執行 `carry_forward`，填入不同且狀態為 `open`／`coordination` 的 `targetBusinessPeriodId`；指名項目另填新的未來開始時間。之後可由新期正常接單、開始、完成。
 5. 驗收時確認來源營業期仍為 `settled`、分項的 `fulfillmentPeriodId` 已指向新期、原訂單金額與餐點折抵未再次建立，且沒有回開歷史營業期。
 
-折讓在同一資料庫交易新增 `charge_reduce` 費用紀錄，服務事件寫入 `ORDER_FULFILLMENT_EVENTS`。晚開始碰到後續時段時，系統留下 `ORDER_FULFILLMENT_CONFLICTS`、釋放受影響的忙碌區段並將該單轉為待協調。
+折讓在同一資料庫交易新增 `charge_reduce` 費用紀錄，服務事件寫入 `ORDER_FULFILLMENT_EVENTS`。現行 API 透過 `FindServiceConflictsAsync` 依指名、履約單位與忙碌區段即時計算衝突。[退役作業](../db/migrations/20261216_03_retire_image_fallbacks_and_conflicts.sql) 保留 `ORDER_FULFILLMENT_CONFLICTS` 供歷史稽核。舊表的狀態不可用來判斷目前是否待協調。
 
 排程工作到達等候期限時，只釋放尚未接單的加購暫占並回到待處理狀態，不會刪除加購或改寫原購買資料；接單與開始時仍會重新檢查母指名的剩餘容量。

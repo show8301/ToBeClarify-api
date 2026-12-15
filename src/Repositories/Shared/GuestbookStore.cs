@@ -188,7 +188,7 @@ public sealed class GuestbookStore(AppDbContext db, MediaDiskStorage disk)
         {
             var stored = await disk.WritePrivate("guestbook", imageId!, imageBytes, ct);
             await c.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO GUESTBOOK_IMAGES (ID,IMAGE_BYTES,STORAGE_PATH,BYTE_SIZE,SHA256) VALUES (@Id,NULL,@StoragePath,@ByteSize,@Sha256);",
+                "INSERT INTO GUESTBOOK_IMAGES (ID,STORAGE_PATH,BYTE_SIZE,SHA256) VALUES (@Id,@StoragePath,@ByteSize,@Sha256);",
                 new { Id = imageId, stored.StoragePath, stored.ByteSize, stored.Sha256 }, tx, cancellationToken: ct));
         }
         await c.ExecuteAsync(new CommandDefinition($"""
@@ -205,8 +205,7 @@ public sealed class GuestbookStore(AppDbContext db, MediaDiskStorage disk)
     {
         await using var c = await db.CreateOpenConnectionAsync(ct);
         var image = await c.QuerySingleOrDefaultAsync<PrivateImageRow>(new CommandDefinition("""
-            SELECT I.STORAGE_PATH AS StoragePath,I.BYTE_SIZE AS ByteSize,I.SHA256 AS Sha256,
-                   CASE WHEN I.STORAGE_PATH IS NULL THEN I.IMAGE_BYTES ELSE NULL END AS LegacyBytes
+            SELECT I.STORAGE_PATH AS StoragePath,I.BYTE_SIZE AS ByteSize,I.SHA256 AS Sha256
             FROM GUESTBOOK_IMAGES I WHERE I.ID=@Id AND (
               EXISTS (SELECT 1 FROM GUESTBOOK_COMMENTS C WHERE C.IMAGE_ID=I.ID AND (@Admin OR C.IS_VISIBLE=TRUE))
               OR EXISTS (SELECT 1 FROM GUESTBOOK_REPLIES R JOIN GUESTBOOK_COMMENTS C ON C.ID=R.COMMENT_ID
