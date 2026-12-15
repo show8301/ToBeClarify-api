@@ -415,6 +415,11 @@ Cookie 特性：
 
 目前沒有 `POST /api/admin/staff-members`。新店員是透過註冊流程建立，或需由資料庫 / 未來新增管理端點建立。
 
+店員介紹連結需先套用 [20261215_02_staff_profile_link.sql](../db/migrations/20261215_02_staff_profile_link.sql)。公開店員列表、公開詳情與後台詳情都回傳 `profileLinkUrl`、`profileLinkText`。兩欄預設為 `null`，既有 `profileBio` 原文保留。
+
+- `PUT /api/admin/staff-members/{id}` 以 `profileLinkUrl` 更新整組連結。網址限完整 HTTP 或 HTTPS 網址，最長 2048 字元，不可含登入資訊。選填的 `profileLinkText` 最長 80 字元，空白時由前端顯示網址。
+- 兩欄送 `null` 或空白可移除連結。舊版後台省略兩欄時保留原值。只填文字回傳 `STAFF_PROFILE_LINK_REQUIRED`，網址格式錯誤回傳 `STAFF_PROFILE_LINK_INVALID`。
+
 `PUT /api/admin/staff-members/{id}/today-work-mode` 只調整目前支援工作與停止接單；可送出營業日與單項 `supportRole`／`supportEnabled`，未調整欄位由 API 交易保留。舊 `isWorking`／`scheduledRoles` 輸入不改變核准班表。班表新增單一 `payrollRole`，不限制支援清單或工作台；本階段尚未切換結算計算來源。詳細契約與 migration 見[工作台偏好與支援工作](WORKBENCH-PREFERENCES-SUPPORT.md)。請假或提前下班仍需調整班表並依權限核准。`todayShift` 讓尚未到班或已下班者仍可查看核准時段。
 
 店員主資料新增以下排程欄位：

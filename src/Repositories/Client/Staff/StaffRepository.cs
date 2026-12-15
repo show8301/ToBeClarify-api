@@ -25,6 +25,7 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
             SELECT M.`ID` AS Id, M.`DISPLAY_NAME` AS DisplayName, M.`NICKNAME` AS Nickname,
                    M.`AVATAR_MEDIA_ID` AS AvatarMediaId, M.`SIGNATURE_MEDIA_ID` AS SignatureMediaId,
                    M.`ROLE_TITLE` AS RoleTitle, M.`SHORT_BIO` AS ShortBio, M.`PROFILE_BIO` AS ProfileBio,
+                   M.`PROFILE_LINK_URL` AS ProfileLinkUrl, M.`PROFILE_LINK_TEXT` AS ProfileLinkText,
                    (M.`IS_NOMINATABLE` AND COALESCE(D.`STOP_ACCEPTING_NEW_ORDERS`, FALSE) = FALSE) AS IsNominatable,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
                    CASE WHEN {StaffDutySql.IsOnDuty} = FALSE THEN 'off'
@@ -59,6 +60,7 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
             SELECT M.`ID` AS Id, M.`DISPLAY_NAME` AS DisplayName, M.`NICKNAME` AS Nickname,
                    M.`AVATAR_MEDIA_ID` AS AvatarMediaId, M.`SIGNATURE_MEDIA_ID` AS SignatureMediaId,
                    M.`ROLE_TITLE` AS RoleTitle, M.`SHORT_BIO` AS ShortBio, M.`PROFILE_BIO` AS ProfileBio,
+                   M.`PROFILE_LINK_URL` AS ProfileLinkUrl, M.`PROFILE_LINK_TEXT` AS ProfileLinkText,
                    (M.`IS_NOMINATABLE` AND COALESCE(D.`STOP_ACCEPTING_NEW_ORDERS`, FALSE) = FALSE) AS IsNominatable,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
                    CASE WHEN {StaffDutySql.IsOnDuty} = FALSE THEN 'off'

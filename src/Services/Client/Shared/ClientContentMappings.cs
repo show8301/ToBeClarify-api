@@ -46,7 +46,9 @@ internal static class ClientContentMappings
             serviceRows.Where(service => service.ServiceType == "common").Select(MapStaffService).ToArray(),
             serviceRows.Where(service => service.ServiceType == "special").Select(MapStaffService).ToArray())
         {
-            ProfileBio = row.ProfileBio
+            ProfileBio = row.ProfileBio,
+            ProfileLinkUrl = row.ProfileLinkUrl,
+            ProfileLinkText = row.ProfileLinkText
         };
     }
 

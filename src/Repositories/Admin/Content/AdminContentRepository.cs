@@ -201,6 +201,7 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
                    M.`AVATAR_MEDIA_ID` AS AvatarMediaId, M.`SIGNATURE_MEDIA_ID` AS SignatureMediaId,
                    M.`ROLE_TITLE` AS RoleTitle,
                    M.`SHORT_BIO` AS ShortBio, M.`PROFILE_BIO` AS ProfileBio,
+                   M.`PROFILE_LINK_URL` AS ProfileLinkUrl, M.`PROFILE_LINK_TEXT` AS ProfileLinkText,
                    {StaffDutySql.IsOnDuty} AS IsWorkingToday,
                    CASE WHEN {StaffDutySql.IsOnDuty} = FALSE THEN 'off'
                         WHEN EXISTS (SELECT 1 FROM `STAFF_RESERVATIONS` R WHERE R.`STAFF_ID` = M.`ID` AND R.`RESERVATION_STATUS` = 'active' AND R.`STARTS_AT` <= @Now AND R.`ENDS_AT` > @Now)
@@ -267,12 +268,15 @@ public sealed class AdminContentRepository : DapperRepositoryBase, IAdminContent
             SET `DISPLAY_NAME` = @DisplayName, `NICKNAME` = @Nickname,
                 `AVATAR_MEDIA_ID` = @AvatarMediaId, `SIGNATURE_MEDIA_ID` = @SignatureMediaId,
                 `ROLE_TITLE` = @RoleTitle, `SHORT_BIO` = @ShortBio, `PROFILE_BIO` = @ProfileBio,
+                `PROFILE_LINK_URL` = IF(@ProfileLinkSpecified, @ProfileLinkUrl, `PROFILE_LINK_URL`),
+                `PROFILE_LINK_TEXT` = IF(@ProfileLinkSpecified, @ProfileLinkText, `PROFILE_LINK_TEXT`),
                 `BUFFER_MINUTES` = @BufferMinutes, `IS_NOMINATABLE` = @IsNominatable,
                 `SORT_ORDER` = @SortOrder,
                 `IS_ACTIVE` = @IsActive, `UPDATED_AT` = @Now, `UPDATED_BY` = @ActorId
             WHERE `ID` = @Id;
             """, new { Id = id, request.DisplayName, request.Nickname, request.AvatarMediaId, request.SignatureMediaId,
                 request.RoleTitle, request.ShortBio, request.ProfileBio, request.BufferMinutes, request.IsNominatable,
+                request.ProfileLinkSpecified, request.ProfileLinkUrl, request.ProfileLinkText,
                 request.SortOrder, request.IsActive, Now = now, ActorId = actorId }, transaction, cancellationToken: cancellationToken));
 
         await connection.ExecuteAsync(new CommandDefinition("DELETE FROM `STAFF_SERVICES` WHERE `STAFF_ID` = @StaffId;", new { StaffId = id }, transaction, cancellationToken: cancellationToken));

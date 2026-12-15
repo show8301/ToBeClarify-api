@@ -494,7 +494,8 @@ public sealed class AdminContentService : IAdminContentService
         return new AdminStaffMemberDto(row.Id, row.DisplayName, row.Nickname, row.AvatarMediaId,
             _mediaUrls.BuildUrl(row.AvatarMediaId, "card"), row.SignatureMediaId,
             _mediaUrls.BuildUrl(row.SignatureMediaId, "card"), row.RoleTitle, row.ShortBio,
-            row.ProfileBio, row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
+            row.ProfileBio, row.ProfileLinkUrl, row.ProfileLinkText,
+            row.IsWorkingToday, row.CurrentStatus, row.StatusText, row.TodayShift,
             row.BufferMinutes, row.IsNominatable, row.SortOrder, row.IsActive,
             (await servicesTask).Select(Map).ToArray(), (await galleryTask).Select(item => new AdminStaffGalleryItemDto(
                 item.Id, item.StaffId, item.MediaId, _mediaUrls.BuildUrl(item.MediaId, "full"),
@@ -612,6 +613,13 @@ public sealed class AdminContentService : IAdminContentService
             throw new BusinessException("Display name is required.", "STAFF_DISPLAY_NAME_REQUIRED");
         if (string.IsNullOrWhiteSpace(request.ShortBio))
             throw new BusinessException("Card bio is required.", "STAFF_SHORT_BIO_REQUIRED");
+        if (request.ProfileLinkText is not null && request.ProfileLinkUrl is null)
+            throw new BusinessException("填寫取代文字時，請一併填寫超連結。", "STAFF_PROFILE_LINK_REQUIRED");
+        if (request.ProfileLinkUrl is { } url &&
+            (url.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\')
+                || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || uri.Scheme is not ("https" or "http") || uri.Host.Length == 0 || uri.UserInfo.Length != 0))
+            throw new BusinessException("請填寫完整的 http:// 或 https:// 網址，不可包含登入資訊。", "STAFF_PROFILE_LINK_INVALID");
         if (request.BufferMinutes is < 0 or > 1440)
             throw new BusinessException("Buffer minutes must be between 0 and 1440.", "STAFF_BUFFER_MINUTES_INVALID");
         if ((request.Services ?? []).Any(service => service.ServiceType is not ("common" or "special")))

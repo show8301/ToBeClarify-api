@@ -63,6 +63,8 @@ public sealed record StaffListItemDto(
     IReadOnlyList<StaffServiceDto> SpecialServices)
 {
     public string? ProfileBio { get; init; }
+    public string? ProfileLinkUrl { get; init; }
+    public string? ProfileLinkText { get; init; }
 }
 
 public sealed record StaffServiceDto(
@@ -93,6 +95,8 @@ public sealed record StaffDetailDto(
     string? RoleTitle,
     string? ShortBio,
     string? ProfileBio,
+    string? ProfileLinkUrl,
+    string? ProfileLinkText,
     bool IsWorkingToday,
     string CurrentStatus,
     string? StatusText,
