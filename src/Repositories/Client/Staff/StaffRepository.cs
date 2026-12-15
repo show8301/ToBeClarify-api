@@ -117,11 +117,12 @@ public sealed class StaffRepository : DapperRepositoryBase, IStaffRepository
     {
         if (staffIds.Count == 0) return Array.Empty<StaffGalleryItemRow>();
         const string sql = """
-            SELECT `ID` AS Id, `STAFF_ID` AS StaffId, `MEDIA_ID` AS MediaId,
-                   `SORT_ORDER` AS SortOrder
-            FROM `STAFF_GALLERY_ITEMS`
-            WHERE `STAFF_ID` IN @StaffIds AND `IS_PUBLISHED` = TRUE
-            ORDER BY `STAFF_ID`, `SORT_ORDER`, `CREATED_AT`;
+            SELECT I.ID AS Id, I.STAFF_ID AS StaffId, I.MEDIA_ID AS MediaId, I.SORT_ORDER AS SortOrder,
+                   M.WIDTH AS ImageWidth, M.HEIGHT AS ImageHeight, M.FILE_SIZE AS ImageBytes
+            FROM STAFF_GALLERY_ITEMS I
+            LEFT JOIN MEDIA_ASSETS M ON M.ID = I.MEDIA_ID AND M.IS_ACTIVE = TRUE
+            WHERE I.STAFF_ID IN @StaffIds AND I.IS_PUBLISHED = TRUE
+            ORDER BY I.STAFF_ID, I.SORT_ORDER, I.CREATED_AT;
             """;
         return await QueryAsync<StaffGalleryItemRow>(sql, new { StaffIds = staffIds }, cancellationToken);
     }

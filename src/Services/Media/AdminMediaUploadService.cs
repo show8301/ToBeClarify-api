@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Dapper;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
 using ToBeClarify.Api.Auth;
 using ToBeClarify.Api.Exceptions;
 using ToBeClarify.Api.Infrastructure;
@@ -16,14 +15,6 @@ namespace ToBeClarify.Api.Services.Media;
 // authorization and retention/audit policy explicitly allow it.
 public sealed class AdminMediaUploadService
 {
-    private static readonly IReadOnlyDictionary<string, string> SupportedTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["image/jpeg"] = ".jpg",
-        ["image/png"] = ".png",
-        ["image/webp"] = ".webp",
-        ["image/gif"] = ".gif",
-    };
-
     private readonly AppDbContext _dbContext;
     private readonly MediaOptions _options;
     private readonly IWebHostEnvironment _environment;
@@ -47,39 +38,30 @@ public sealed class AdminMediaUploadService
         _disk = disk;
     }
 
-    public async Task<AdminMediaUploadDto> UploadAsync(IFormFile file, string? category, ClaimsPrincipal actor, CancellationToken cancellationToken)
+    public async Task<AdminMediaUploadDto> UploadAsync(IFormFile file, string? category, ClaimsPrincipal actor, CancellationToken cancellationToken, bool artwork = false)
     {
         if (file is null || file.Length == 0)
             throw new BusinessException("Image file is required.", "MEDIA_FILE_REQUIRED");
         if (file.Length > 10 * 1024 * 1024)
             throw new BusinessException("Image file must be 10 MB or smaller.", "MEDIA_FILE_TOO_LARGE");
-        if (!SupportedTypes.TryGetValue(file.ContentType, out var extension))
+        if (file.ContentType is not ("image/jpeg" or "image/png" or "image/webp" or "image/gif"))
             throw new BusinessException("Only JPEG, PNG, WebP, and GIF images are supported.", "MEDIA_TYPE_NOT_SUPPORTED");
 
         var normalizedCategory = NormalizeCategory(category);
         if (actor.FindFirstValue(AdminAuthConstants.RoleClaimType) == AdminRole.Clerk &&
             normalizedCategory is not ("staff" or "gallery" or "room"))
             throw new ForbiddenException("Clerk accounts can only upload staff, gallery, or room images.", "MEDIA_SCOPE_FORBIDDEN");
+        var master = await MediaImage.Prepare(file, artwork, cancellationToken);
         var id = Guid.NewGuid().ToString("D");
+        var suffix = artwork ? MediaVariants.ArtworkSuffix : MediaVariants.PhotoSuffix;
         var relativeDirectory = normalizedCategory;
         var rootPath = Path.GetFullPath(string.IsNullOrWhiteSpace(_options.RootPath) ? "media" : _options.RootPath, _environment.ContentRootPath);
         var directory = Path.Combine(rootPath, relativeDirectory);
         Directory.CreateDirectory(directory);
-        var relativePath = Path.Combine(relativeDirectory, $"{id}{extension}").Replace(Path.DirectorySeparatorChar, '/');
+        var relativePath = Path.Combine(relativeDirectory, $"{id}{suffix}.webp").Replace(Path.DirectorySeparatorChar, '/');
         var fullPath = Path.Combine(rootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
-        int? width = null;
-        int? height = null;
-        await using (var input = file.OpenReadStream())
-        {
-            var imageInfo = await Image.IdentifyAsync(input, cancellationToken);
-            if (imageInfo is null)
-                throw new BusinessException("The uploaded file is not a valid image.", "MEDIA_IMAGE_INVALID");
-            width = imageInfo.Width;
-            height = imageInfo.Height;
-        }
-
-        await using (var input = file.OpenReadStream())
+        await using (var input = new MemoryStream(master.Bytes, writable: false))
             await _disk.WritePublic(relativePath, input, cancellationToken);
 
         try
@@ -95,11 +77,11 @@ public sealed class AdminMediaUploadService
                 Id = id,
                 Category = normalizedCategory,
                 StoragePath = relativePath,
-                MimeType = file.ContentType,
+                MimeType = "image/webp",
                 OriginalFileName = Path.GetFileName(file.FileName),
-                FileSize = file.Length,
-                Width = width,
-                Height = height,
+                FileSize = master.Bytes.Length,
+                master.Width,
+                master.Height,
                 ActorId = ActorId(actor),
             }, cancellationToken: cancellationToken));
         }
@@ -109,7 +91,7 @@ public sealed class AdminMediaUploadService
             throw;
         }
 
-        return new AdminMediaUploadDto(id, normalizedCategory, Path.GetFileName(file.FileName), file.ContentType,
+        return new AdminMediaUploadDto(id, normalizedCategory, Path.GetFileName(file.FileName), "image/webp",
             _mediaUrls.BuildUrl(id, null, "original") ?? string.Empty);
     }
 
@@ -307,7 +289,8 @@ public sealed class AdminMediaUploadService
     private static string AddSuffix(string path, string suffix)
         => Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}{suffix}");
 
-    private static readonly string[] DerivedSuffixes = ["_thumbnail.webp", "_card.webp", "_hero.webp", "_full.webp"];
+    private static readonly string[] DerivedSuffixes = MediaVariants.Profiles.Keys
+        .Select(name => $"_{name}.webp").ToArray();
 
     private static string NormalizeCategory(string? category)
     {

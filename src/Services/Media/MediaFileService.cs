@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
 using ToBeClarify.Api.Exceptions;
 using ToBeClarify.Api.Models.Entities;
@@ -14,24 +12,22 @@ public sealed record MediaFileResult(Stream Stream, string ContentType, string F
 
 public sealed class MediaFileService
 {
-    private static readonly IReadOnlyDictionary<string, Size> VariantSizes = new Dictionary<string, Size>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["thumbnail"] = new Size(480, 480),
-        ["card"] = new Size(960, 720),
-        ["hero"] = new Size(1600, 1000),
-        ["full"] = new Size(2048, 2048),
-    };
+    // This service is scoped. Share bounded locks so simultaneous requests cannot see partial files.
+    private static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 64)
+        .Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     private readonly IMediaRepository _repository;
     private readonly string _rootPath;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _generationLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly MediaDiskStorage _disk;
 
     public MediaFileService(
         IMediaRepository repository,
         IOptions<MediaOptions> options,
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        MediaDiskStorage disk)
     {
         _repository = repository;
+        _disk = disk;
         var configuredRoot = options.Value.RootPath?.Trim();
         if (string.IsNullOrWhiteSpace(configuredRoot))
             throw new InvalidOperationException("Media:RootPath must be configured.");
@@ -56,29 +52,52 @@ public sealed class MediaFileService
             return new MediaFileResult(File.OpenRead(sourcePath), asset.MimeType, Path.GetFileName(sourcePath), asset.Version);
         }
 
-        var derivedPath = GetDerivedPath(sourcePath, normalizedVariant);
+        var stem = Path.GetFileNameWithoutExtension(sourcePath);
+        var artwork = stem.EndsWith(MediaVariants.ArtworkSuffix, StringComparison.Ordinal);
+        var modern = artwork || stem.EndsWith(MediaVariants.PhotoSuffix, StringComparison.Ordinal);
+        var profile = modern ? MediaVariants.ForUpload(normalizedVariant, asset.Category)
+            : MediaVariants.Profiles[normalizedVariant];
+        var versioned = normalizedVariant.EndsWith("-v2", StringComparison.Ordinal);
+        var filename = $"{stem}_{normalizedVariant}.webp";
+        var relative = Path.Combine(Path.GetDirectoryName(asset.StoragePath) ?? "", filename).Replace('\\', '/');
+        var derivedPath = ResolveSafePath(relative);
+
+        // Newly normalized masters and already public, compact legacy WebP photos can be served
+        // at their native resolution. Keep the variant-specific ETag even when reusing bytes.
+        if ((modern || normalizedVariant == "zoom-v2") && asset.MimeType == "image/webp"
+            && asset.Width is > 0 && asset.Height is > 0 && asset.Width <= profile.Width && asset.Height <= profile.Height
+            && (artwork || asset.FileSize is > 0 && asset.FileSize <= (profile.TargetBytes ?? MediaVariants.DisplayBudget)))
+        {
+            var source = _disk.OpenPublic(asset.StoragePath);
+            if (modern || CanReuseLegacyWebp(source))
+                return new MediaFileResult(source, "image/webp", filename, asset.Version);
+            source.Dispose();
+        }
+
         if (!File.Exists(derivedPath))
         {
-            var gate = _generationLocks.GetOrAdd(derivedPath, _ => new SemaphoreSlim(1, 1));
+            var gate = Gates[(int)((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(derivedPath) % Gates.Length)];
             await gate.WaitAsync(cancellationToken);
             try
             {
                 if (!File.Exists(derivedPath))
-                    await GenerateVariantAsync(sourcePath, derivedPath, normalizedVariant, cancellationToken);
+                {
+                    try
+                    {
+                        await GenerateAsync(asset, relative, profile, artwork, modern || versioned, cancellationToken);
+                    }
+                    catch (IOException) when (File.Exists(derivedPath)) { /* Atomic write won by another worker. */ }
+                }
             }
-            finally
-            {
-                gate.Release();
-            }
+            finally { gate.Release(); }
         }
-
-        return new MediaFileResult(File.OpenRead(derivedPath), "image/webp", Path.GetFileName(derivedPath), asset.Version);
+        return new MediaFileResult(_disk.OpenPublic(relative), "image/webp", filename, asset.Version);
     }
 
     private static string NormalizeVariant(string? variant)
     {
         var value = string.IsNullOrWhiteSpace(variant) ? "original" : variant.Trim().ToLowerInvariant();
-        if (value != "original" && !VariantSizes.ContainsKey(value))
+        if (value != "original" && !MediaVariants.Profiles.ContainsKey(value))
             throw new BusinessException("Unsupported media variant.", "MEDIA_VARIANT_INVALID");
         return value;
     }
@@ -95,26 +114,43 @@ public sealed class MediaFileService
         return fullPath;
     }
 
-    private static string GetDerivedPath(string sourcePath, string variant)
+    private static bool CanReuseLegacyWebp(Stream source)
     {
-        var directory = Path.GetDirectoryName(sourcePath)!;
-        var stem = Path.GetFileNameWithoutExtension(sourcePath);
-        return Path.Combine(directory, $"{stem}_{variant}.webp");
+        if (source.Length < 30) return false;
+        Span<byte> header = stackalloc byte[30];
+        source.ReadExactly(header);
+        source.Position = 0;
+        // Exclude animation, EXIF and XMP from the legacy shortcut.
+        return header[8..12].SequenceEqual("WEBP"u8) && (header[12..16].SequenceEqual("VP8 "u8)
+            || header[12..16].SequenceEqual("VP8L"u8)
+            || (header[12..16].SequenceEqual("VP8X"u8) && (header[20] & 0x0e) == 0));
     }
 
-    private static async Task GenerateVariantAsync(
-        string sourcePath,
-        string derivedPath,
-        string variant,
-        CancellationToken cancellationToken)
+    private async Task GenerateAsync(MediaAssetRow asset, string target, MediaVariant profile,
+        bool artwork, bool modern, CancellationToken ct)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(derivedPath)!);
-        using var image = await Image.LoadAsync(sourcePath, cancellationToken);
-        image.Mutate(context => context.Resize(new ResizeOptions
+        await MediaImage.Slots.WaitAsync(ct);
+        try
         {
-            Size = VariantSizes[variant],
-            Mode = ResizeMode.Max,
-        }));
-        await image.SaveAsWebpAsync(derivedPath, new WebpEncoder { Quality = 82 }, cancellationToken);
+            await using var input = _disk.OpenPublic(asset.StoragePath);
+            using var image = modern ? await MediaImage.ReadStatic(input, null, ct) : await Image.LoadAsync(input, ct);
+            if (modern)
+            {
+                image.Mutate(x => x.AutoOrient());
+                var size = profile.Fit(image.Width, image.Height);
+                if (size != image.Size) image.Mutate(x => x.Resize(size.Width, size.Height, KnownResamplers.Lanczos3));
+            }
+            else
+            {
+                image.Mutate(x => x.Resize(new ResizeOptions
+                {
+                    Size = new Size(profile.Width, profile.Height), Mode = ResizeMode.Max
+                }));
+            }
+            var bytes = await MediaImage.Encode(image, artwork, profile, ct);
+            await using var output = new MemoryStream(bytes, writable: false);
+            await _disk.WritePublic(target, output, ct);
+        }
+        finally { MediaImage.Slots.Release(); }
     }
 }

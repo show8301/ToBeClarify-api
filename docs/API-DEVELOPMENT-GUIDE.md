@@ -334,7 +334,7 @@ Cookie 特性：
 | GET | `/api/client/guestbook/comments/{id}` | 單一可見留言 | 留言與回覆 |
 | POST | `/api/client/guestbook/comments/{id}/replies` | `displayName`、`content`、選填 `userToken` | 建立公開回覆；每 IP 每分鐘 5 次 |
 | GET | `/api/client/rankings` | `type=staffRanking|monetaryRanking`；`period` 選填 | 未給 period 時取字串最大期間 |
-| GET | `/api/client/media/{id}` | `variant=original|thumbnail|card|hero|full` | 圖片串流、Range、ETag、24 小時 cache |
+| GET | `/api/client/media/{id}` | `variant` 見媒體規格表 | 圖片串流、Range、ETag、24 小時 cache |
 
 ### 7.1 店員狀態計算
 
@@ -441,21 +441,25 @@ Cookie 特性：
 
 | Method | Path | 權限 | 功能 |
 | --- | --- | --- | --- |
-| POST | `/api/admin/media/upload` | 所有後台角色 | multipart 上傳，單檔上限 10 MB |
+| POST | `/api/admin/media/upload` | 所有後台角色 | multipart 請求上限 10 MiB，選填布林欄位 `artwork` |
 | POST | `/api/admin/media/cleanup` | 所有後台角色 | 清理指定或過期且未被參照的媒體 |
 
 支援 MIME type：JPEG、PNG、WebP、GIF。允許 category：`site`、`home`、`staff`、`event`、`menu`、`gallery`、`admin`、`room`；clerk 只可使用 `staff`、`gallery` 或 `room`。
 
-上傳流程只驗證圖片與記錄原始尺寸，原始檔會保留。公開讀取非 original variant 時才以 ImageSharp 延遲產生 WebP：
+上傳只接受靜態圖片，實際解碼格式須符合 MIME，單邊上限 16384 px、總計 3200 萬畫素。API 校正方向並清除中繼資料後，記錄處理後 WebP 母檔的尺寸與容量。單張母檔長邊最多 4096 px、上限 9 MiB。一般照片依容量試用品質 95、91、87，合規的靜態 WebP 可直接保留壓縮像素。簽名及文字插畫傳入 `artwork=true`，母檔和衍生檔使用無損 WebP。公開的 `original` 僅提供留存檔，不保存未清理的上傳內容。
 
-| Variant | 最大尺寸 | 格式 / 品質 |
+| Variant | 舊圖 | 新上傳的照片 |
 | --- | --- | --- |
-| `thumbnail` | 480 × 480 | WebP 82 |
-| `card` | 960 × 720 | WebP 82 |
-| `hero` | 1600 × 1000 | WebP 82 |
-| `full` | 2048 × 2048 | WebP 82 |
+| `thumbnail` | 480 × 480，82 | 同左 |
+| `card` | 960 × 720，82 | 店員 1200 × 1500，92。菜單 1200 × 900，91。其餘 1440 × 1080，90 |
+| `hero` | 1600 × 1000，82 | 長邊 2560，91 起 |
+| `full` | 2048 × 2048，82 | 長邊 2048，93 起 |
+| `tile-v2` | 長邊 960，86 | 同左 |
+| `screen-v2` | 長邊 1600，91 起 | 同左 |
+| `photo-v2` | 長邊 2048，93 起 | 同左 |
+| `zoom-v2` | 長邊 4096，95 起 | 同左 |
 
-resize 使用 `ResizeMode.Max`，會維持比例，不會強制裁成指定長寬。
+活動相簿與店員相簿保留 `imageUrl` 並提供 `thumbnailUrl`。新增的 `sources` 依像素數遞增，每筆包含 `url`、`width`、`height`。缺少尺寸時回傳空陣列。長邊不超過 2560 且不超過 1.5 MiB 的相片略過中間尺寸。新規格保持比例且不放大，能直接沿用留存檔時避免再次編碼。檔名與 ETag 依版本分開，按需原子寫入，移動與清理沿用同一份規格清單。
 
 背景維護服務啟動 1 分鐘後執行，之後每小時：
 
